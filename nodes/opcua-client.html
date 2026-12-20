@@ -11,14 +11,20 @@
         ["writemultiple", "Write multiple"],
         ["subscribe", "Subscribe"],
         ["unsubscribe", "Unsubscribe"],
+        ["setmonitoringmode", "Set monitoring mode"],
+        ["settriggering", "Set triggering"],
         ["browse", "Browse"],
         ["method", "Call method"],
         ["history", "History read"],
+        ["historyevents", "History read events"],
+        ["historyupdate", "History update"],
+        ["historydelete", "History delete"],
         ["readattribute", "Read attribute"],
         ["translatebrowsepath", "Translate browse path"],
         ["registernodes", "Register nodes"],
         ["unregisternodes", "Unregister nodes"],
         ["getendpoints", "Get endpoints"],
+        ["findservers", "Find servers"],
     ];
 
     RED.nodes.registerType("opcua-client", {
@@ -232,8 +238,63 @@
         </li>
     </ul>
 
-    <h4>Subscribe / Browse / Method / History</h4>
-    <p>See example flows for all supported operations.</p>
+    <h4>Subscribe</h4>
+    <ul>
+        <li><code>msg.topic</code> — NodeId; <code>msg.interval</code> sampling interval (ms), <code>msg.queueSize</code></li>
+        <li><code>msg.deadband</code> + <code>msg.deadbandType</code> (<code>"absolute"</code> or
+            <code>"percent"</code> of the EURange) — report a value only when it changed by more
+            than that. Percent needs an AnalogItem with EURange; a server refusing the filter is
+            an error.</li>
+        <li><code>msg.trigger</code> — <code>"status"</code>, <code>"statusvalue"</code> (default) or
+            <code>"statusvaluetimestamp"</code></li>
+        <li>The filter is kept when the session is recreated.</li>
+    </ul>
+
+    <h4>Set monitoring mode / Set triggering</h4>
+    <ul>
+        <li><code>setmonitoringmode</code>: <code>msg.monitoringMode</code> = <code>"disabled"</code>,
+            <code>"sampling"</code> or <code>"reporting"</code>, for <code>msg.topic</code> or all
+            subscribed items.</li>
+        <li><code>settriggering</code>: <code>msg.topic</code> is the triggering item,
+            <code>msg.links</code> / <code>msg.removeLinks</code> the NodeIds it reports along
+            (usually items in mode <code>"sampling"</code>).</li>
+    </ul>
+
+    <h4>History (OPC UA Part 11)</h4>
+    <ul>
+        <li><code>history</code>: values of <code>msg.topic</code> between <code>msg.startTime</code>
+            and <code>msg.endTime</code> (default: the last hour), at most <code>msg.maxValues</code>
+            (continuation points are followed).
+            <ul>
+                <li>With <code>msg.aggregate</code> (<code>"Average"</code>, <code>"Minimum"</code>,
+                    <code>"Maximum"</code>, <code>"Count"</code>, <code>"Total"</code>,
+                    <code>"Interpolative"</code>, … or an AggregateFunction NodeId) the server
+                    computes it per <code>msg.processingInterval</code> ms (0 = whole range).</li>
+                <li>With <code>msg.timestamps</code> (array) the values at those times (ReadAtTime).</li>
+            </ul>
+            <code>msg.historyType</code> tells which: raw, processed or attime.</li>
+        <li><code>historyevents</code>: stored events of <code>msg.topic</code> (default the Server
+            object), fields <code>msg.eventFields</code>, type <code>msg.eventType</code>.</li>
+        <li><code>historyupdate</code>: <code>msg.payload</code> =
+            <code>[{value, sourceTimestamp}, ...]</code>, <code>msg.updateType</code> =
+            <code>"insert"</code>, <code>"replace"</code> or <code>"update"</code> (default).
+            Output <code>msg.payload</code> is the status of every value; a refused one is an error
+            that carries them too.</li>
+        <li><code>historydelete</code>: <code>msg.startTime</code>..<code>msg.endTime</code>, or
+            <code>msg.timestamps</code>.</li>
+    </ul>
+
+    <h4>Discovery</h4>
+    <ul>
+        <li><code>getendpoints</code>: endpoints of <code>msg.endpointUrl</code> (default this endpoint).</li>
+        <li><code>findservers</code>: servers a discovery server knows,
+            <code>msg.discoveryUrl</code> (default this endpoint, e.g. a LDS on port 4840). With
+            <code>msg.onNetwork = true</code> FindServersOnNetwork of a LDS-ME, filtered by
+            <code>msg.capabilities</code> (e.g. <code>["DA"]</code>).</li>
+    </ul>
+
+    <h4>Browse / Method</h4>
+    <p>See the example flows.</p>
 
     <h3>Connection recovery</h3>
     <p>

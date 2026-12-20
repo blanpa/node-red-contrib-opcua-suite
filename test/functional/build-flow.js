@@ -949,6 +949,7 @@ simple(
   [
     "const sc = String(msg.statusCode || errText(msg));",
     "check(/BadNotWritable|BadUserAccessDenied/.test(sc), 'expected BadNotWritable, got ' + sc);",
+    "check(/rejected/.test(errText(msg)), 'a refused write must raise an error, got: ' + errText(msg));",
     "return finish(sc);",
   ].join("\n"),
   "write",
@@ -990,6 +991,7 @@ simple(
   [
     "const sc = String(msg.statusCode || errText(msg));",
     "check(/BadTypeMismatch/.test(sc), 'expected BadTypeMismatch, got ' + sc);",
+    "check(/rejected/.test(errText(msg)), 'a refused write must raise an error, got: ' + errText(msg));",
     "return finish(sc);",
   ].join("\n"),
   "write",

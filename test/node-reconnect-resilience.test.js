@@ -118,7 +118,12 @@ describe("opcua-browse-client — session_recreated (issue #15 parity)", functio
     // Capture created monitored items via the node-opcua ClientMonitoredItem
     const nodeOpcua = require("node-opcua");
     sinon.stub(nodeOpcua.ClientMonitoredItem, "create").callsFake(() => {
-      const mi = { on: sinon.stub(), terminate: sinon.stub().resolves() };
+      const mi = {
+        on: sinon.stub(),
+        // The server confirms the item at once.
+        once: (ev, cb) => ev === "initialized" && setImmediate(cb),
+        terminate: sinon.stub().resolves(),
+      };
       monitoredItems.push(mi);
       return mi;
     });
@@ -181,6 +186,7 @@ describe("opcua-event — session_recreated replay", function () {
     const nodeOpcua = require("node-opcua");
     sinon.stub(nodeOpcua.ClientMonitoredItem, "create").callsFake(() => ({
       on: sinon.stub(),
+      once: (ev, cb) => ev === "initialized" && setImmediate(cb),
       terminate: sinon.stub().resolves(),
     }));
 

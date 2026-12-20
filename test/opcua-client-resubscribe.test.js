@@ -80,6 +80,10 @@ function installMonitoredItemStub() {
       on(ev, cb) {
         if (ev === "changed") this._changed = cb;
       },
+      // The server confirms the item at once.
+      once(ev, cb) {
+        if (ev === "initialized") setImmediate(cb);
+      },
       terminate: sinon.stub().resolves(),
     };
     created.push(item);
@@ -139,7 +143,8 @@ describe("opcua-client re-subscribe after session recreation (issue #15)", funct
 
   // Wait a tick so the async resubscribeAll() kicked off from the (sync)
   // status callback has a chance to run.
-  const flush = () => new Promise((r) => setImmediate(r));
+  // Replays wait for the server to confirm each item (one tick each here).
+  const flush = () => new Promise((r) => setTimeout(r, 20));
 
   it("replays subscriptions on a fresh subscription after session_recreated", async function () {
     const node = makeNode({});

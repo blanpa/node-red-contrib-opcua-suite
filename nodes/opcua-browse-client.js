@@ -28,6 +28,8 @@ module.exports = function (RED) {
   const pendingConnections = new Map(); // endpointId -> Promise<OpcUaClientManager>
 
   const IDLE_TIMEOUT_MS = 60000;
+  // How long the editor waits for a Reverse Connect server to dial in.
+  const REVERSE_WAIT_MS = 15000;
 
   /**
    * Middleware enforcing a Node-RED admin permission, or a pass-through when
@@ -46,6 +48,13 @@ module.exports = function (RED) {
 
   function getBrowseConnection(endpointNode) {
     const id = endpointNode.id;
+
+    // With Reverse Connect the server dials one connection per client
+    // listener: browse over the deployed flow's connection when there is one.
+    const shared = endpointNode._sharedManager;
+    if (endpointNode.reverseConnectPort && shared && shared.isConnected) {
+      return Promise.resolve(shared);
+    }
 
     const existing = browseConnections.get(id);
     if (existing) {
@@ -85,6 +94,9 @@ module.exports = function (RED) {
       securityMode: endpointNode.securityMode || "None",
       securityPolicy: endpointNode.securityPolicy || "None",
       applicationName: "Node-RED OPC UA Browser (Editor)",
+      pkiFolder: endpointNode.pkiFolder || "",
+      reverseConnectPort: endpointNode.reverseConnectPort || null,
+      reverseServerUri: endpointNode.reverseServerUri || "",
       maxReconnectAttempts: 0,
       reconnectDelay: 5000,
       certificateFile: certData.certificateFile || "",
@@ -95,7 +107,26 @@ module.exports = function (RED) {
     });
 
     try {
-      await mgr.connect();
+      if (endpointNode.reverseConnectPort) {
+        // The server may never dial in: do not keep the editor waiting.
+        let timer;
+        await Promise.race([
+          mgr.connect(),
+          new Promise((_resolve, reject) => {
+            timer = setTimeout(
+              () =>
+                reject(
+                  new Error(
+                    `The server has not connected to port ${endpointNode.reverseConnectPort} (Reverse Connect) within ${REVERSE_WAIT_MS / 1000} s`,
+                  ),
+                ),
+              REVERSE_WAIT_MS,
+            );
+          }),
+        ]).finally(() => clearTimeout(timer));
+      } else {
+        await mgr.connect();
+      }
     } catch (err) {
       // Never leave a half-built manager (and its channel) behind.
       try {

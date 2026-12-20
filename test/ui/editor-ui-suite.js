@@ -335,7 +335,11 @@
   test("client: defaults of a new node", async function () {
     var n = newNode("opcua-client");
     await open(n);
-    eq($("#node-input-defaultOperation option").length, 14, "operation count");
+    eq(
+      $("#node-input-defaultOperation option").length,
+      window.OPCUA_CLIENT_OPERATIONS.length,
+      "operation count",
+    );
     eq($("#node-input-defaultOperation").val(), "read", "operation");
     eq($("#node-input-autoConnect").is(":checked"), true, "connect on deploy");
     eq($("#node-input-verboseLog").is(":checked"), true, "verbose log");
@@ -625,6 +629,93 @@
     assert(!$("#dropzone-cert").hasClass("has-file"), "cleared");
     await save(n);
     eq(n.certificateFile, "", "certificate path removed");
+  });
+
+  test("endpoint: trusted servers are listed only for a secured endpoint", async function () {
+    var plain = newNode("opcua-endpoint");
+    await open(plain);
+    eq($("#opcua-ep-servercerts").children().length, 0, "not loaded for None");
+    await cancel(plain);
+
+    var n = newNode("opcua-endpoint", {
+      securityMode: "SignAndEncrypt",
+      securityPolicy: "Basic256Sha256",
+    });
+    await open(n);
+    await until(function () {
+      return $("#opcua-ep-servercerts").children().length > 0;
+    }, "server certificate list");
+    var text = $("#opcua-ep-servercerts").text();
+    assert(!/Cannot list/.test(text), "list route failed: " + text);
+    $("#opcua-ep-servercerts .opcua-table-row").each(function () {
+      assert(
+        /SHA-1 ([0-9A-F]{2}:){19}[0-9A-F]{2}/.test($(this).text()),
+        "every entry shows its thumbprint: " + $(this).text(),
+      );
+    });
+    await cancel(n);
+  });
+
+  test("endpoint: certificate authorities and the client certificate are shown", async function () {
+    var n = newNode("opcua-endpoint", {
+      securityMode: "Sign",
+      securityPolicy: "Basic256Sha256",
+    });
+    await open(n);
+    await until(function () {
+      return (
+        $("#opcua-ep-authorities").children().length > 0 &&
+        $("#opcua-ep-owncert").children().length > 0
+      );
+    }, "CA list and client certificate");
+    var ca = $("#opcua-ep-authorities").text();
+    assert(!/Cannot list/.test(ca), "CA route failed: " + ca);
+    var own = $("#opcua-ep-owncert").text();
+    assert(!/Cannot read/.test(own), "client-cert route failed: " + own);
+    // The deployed test flow has connected securely: the certificate exists.
+    assert(
+      /SHA-1 ([0-9A-F]{2}:){19}[0-9A-F]{2}/.test(own) || /Created at/.test(own),
+      "client certificate or its absence is shown: " + own,
+    );
+    assert(visible("#opcua-ep-ca-add"), "add CA button");
+    assert(visible("#opcua-ep-crl-add"), "add CRL button");
+    assert(visible("#opcua-ep-owncert-renew"), "renew button");
+    checkLayout("opcua-endpoint");
+    await cancel(n);
+  });
+
+  test("endpoint: Reverse Connect settings are stored and validated", async function () {
+    var n = newNode("opcua-endpoint");
+    await open(n);
+    $("#opcua-ep-behaviour .opcua-section-header").trigger("click");
+    assert(visible("#node-config-input-reverseConnect"), "section open");
+    assert(!visible("#opcua-ep-reverse"), "reverse fields hidden when off");
+    $("#node-config-input-reverseConnect")
+      .prop("checked", true)
+      .trigger("change");
+    assert(visible("#opcua-ep-reverse"), "reverse fields shown when on");
+    await save(n);
+    eq(n.valid, false, "on without a port is invalid");
+    await open(n);
+    assert(
+      !$("#opcua-ep-behaviour").hasClass("opcua-collapsed"),
+      "behaviour section opens when Reverse Connect is on",
+    );
+    setVal("#node-config-input-reverseConnectPort", "4843");
+    setVal("#node-config-input-reverseServerUri", "urn:plc:1");
+    await save(n);
+    eq(n.valid, true, "valid with a port");
+    eq(n.reverseConnect, true, "stored on");
+    eq(String(n.reverseConnectPort), "4843", "stored port");
+    eq(n.reverseServerUri, "urn:plc:1", "stored server URI");
+    await open(n);
+    $("#node-config-input-reverseConnect")
+      .prop("checked", false)
+      .trigger("change");
+    setVal("#node-config-input-reverseConnectPort", "");
+    await save(n);
+    eq(n.valid, true, "off needs no port");
+    eq(n.reverseConnect, false, "stored off");
   });
 
   // =========================================================================
@@ -1391,8 +1482,10 @@
       var n = list[i];
       var def = RED.nodes.getType(n.type).defaults;
       var before = {};
+      // A property the stored node lacks (a setting newer than the flow)
+      // has its default value: saving it explicitly is no change.
       Object.keys(def).forEach(function (k) {
-        before[k] = norm(n[k]);
+        before[k] = norm(n[k] === undefined ? def[k].value : n[k]);
       });
       await open(n);
       await save(n);

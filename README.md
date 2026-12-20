@@ -11,9 +11,14 @@ An OPC UA suite for Node-RED.
 - **Item collector** — Chain `opcua-item` nodes visually for batch operations
 - **Drag & drop certificates** — Upload certs directly in the editor UI
 - **Reconnect handling** — `keepSessionAlive` + session recovery + connection fallback
-- **All-in-one client** — Read, write, subscribe, browse, method, history in one node
+- **All-in-one client** — Read, write, subscribe (with deadband), browse, method, history (raw, aggregates, at time, events, update) in one node
 - **ExtensionObject support** — Read/write structured types with automatic serialization
-- **Discovery** — `getendpoints`, `registernodes`, `translatebrowsepath`
+- **Discovery** — `getendpoints`, `findservers` (incl. FindServersOnNetwork of a LDS-ME), `registernodes`, `translatebrowsepath`
+- **Alarms & Conditions** — acknowledge, confirm, comment, enable/disable, shelve, ConditionRefresh
+- **Certificates** — trusted servers, company CAs with revocation lists, client certificate renewal and CA-signed client certificates
+- **Reverse Connect** — servers behind a firewall dial Node-RED
+- **Overload protection** — a slow server gets fewer requests instead of a pile-up; every message gets an answer within its timeout
+- **Standard coverage** — see [docs/opcua-conformance.md](docs/opcua-conformance.md) for which OPC UA client facets and services are covered
 - **Status propagation** — Shared endpoint broadcasts connection state to all nodes
 - **OPC UA PubSub** — `opcua-publisher` / `opcua-subscriber` worker nodes over UDP-UADP multicast or MQTT (UADP or JSON), with cyclic/KeepAlive and msg-driven publishing — see [OPC UA PubSub](#opc-ua-pubsub)
 
@@ -86,13 +91,40 @@ With **Sessions** > 1 the endpoint holds N sessions instead of one — see [Sess
 | | Endpoint URL | `opc.tcp://localhost:4840`, or an environment variable such as `${OPCUA_URL}` |
 | Security | Mode | None, Sign, Sign and encrypt |
 | | Policy | Basic256Sha256, Aes128_Sha256_RsaOaep, Aes256_Sha256_RsaPss; Basic256 and Basic128Rsa15 are marked deprecated. Shown only when the mode is not None |
-| | Certificates | Optional client certificate, private key and server certificate (drag and drop). Without them a self-signed certificate is created |
+| | Certificates | Optional client certificate, private key and server certificate (drag and drop). Without them a self-signed certificate is created. An uploaded server certificate is trusted |
+| | Trusted servers | Server certificates the client has seen, with **Trust** / **Remove trust**. A server whose certificate is not trusted is refused |
+| | Certificate authorities | CA certificates (**+ CA**) and their revocation lists (**+ CRL**). A trusted CA accepts every server certificate it issued |
+| | Client certificate | The client's own certificate: download, **Renew**, **CSR** for a CA, install the signed certificate |
 | Authentication | Method | Anonymous, Username and password, or User certificate (X509). Only the chosen method is saved |
 | Connection behaviour | Connect tries | Retries per connect attempt (default 10) |
 | | Reconnect delay | Longest pause between connect retries and start of the background reconnect (default 5000 ms) |
-| | Timeout | Per-operation timeout in ms (default 10000). Raise it for slow PLCs — an operation that overruns marks the connection dead and forces a reconnect on the next message. |
+| | Timeout | Per-operation timeout in ms (default 10000). Every message gets a value or an error within this time. An operation that overruns while the server answers nothing at all marks the connection dead and forces a reconnect; if the server still answers other requests it is only slow, and the connection is kept — see [Overloaded server](#overloaded-server). |
 | | Sessions | Number of sessions (default 1 = single shared session). `>1` round-robins stateless reads/writes/browse across N sessions; subscriptions & registered nodes stay on the primary. Only helps when a single session is the bottleneck — see [Benchmark](#benchmark--stress-test). |
 | | Application | Application name reported to the server |
+| | Reverse Connect | The server connects to Node-RED's **Listen port** instead; **Server URI** picks the server when several dial the same port — see [Reverse Connect](#reverse-connect) |
+
+**Server certificates.** With Sign or Sign and encrypt the client checks the server's certificate against its own PKI in `<userDir>/opcua-client-pki` (in Docker inside the `/data` volume). The first connection to a new server is refused with `BadCertificateUntrusted`; its certificate then appears under *Trusted servers* in the endpoint dialog. Compare the SHA-1 thumbprint with the one the server shows and click **Trust** — the next reconnect succeeds. A server that later presents a different certificate is refused again. The client's own certificate and ApplicationURI stay the same across restarts and container rebuilds.
+
+**Company CA.** Instead of trusting each server, add the CA that issued the server certificates under *Certificate authorities* (**+ CA**, PEM or DER, a bundle with several CAs works). OPC UA requires the CA's revocation list as well: until its CRL is added (**+ CRL**) connections are refused with `BadCertificateRevocationUnknown`, and a server certificate the CRL lists is refused with `BadCertificateRevoked`. Add the CA's new CRL before the old one's *next update* date; the list shows when a CRL is outdated. A CA added without *trust* only completes certificate chains (an intermediate's root, say). Each certificate error names what to do in the endpoint dialog.
+
+**Client certificate.** *Client certificate* shows the certificate all endpoints present (unless one has its own uploaded), with its validity. Download it for servers that keep a trust list. **Renew** creates a new self-signed certificate with the same key and ApplicationURI; **CSR** downloads a certificate signing request, and the certificate a company CA signed from it is installed with the upload button (the CA chain may be in the same file). The previous certificate is kept next to it (`*.previous`). Servers that trust the old certificate by thumbprint must trust the new one; connections use it after the next deploy. The endpoint warns at deploy when the certificate expires within 30 days.
+
+Admin routes (permission `flows.read` / `flows.write`): `GET /opcua-endpoint/authorities`, `POST /opcua-endpoint/authorities` (`{ data: <base64 file>, trust }`), `POST …/authorities/crl` (`{ data }`), `POST …/authorities/remove` (`{ thumbprint }`), `GET /opcua-endpoint/client-cert`, `POST …/client-cert/renew` (`{ validityDays }`), `POST …/client-cert/csr`, `POST …/client-cert/install` (`{ data }`).
+
+#### Reverse Connect
+
+A PLC in another network zone often may open connections but not be reached. With **Reverse Connect** (OPC UA Part 6, 7.1.3) Node-RED listens on a port and the server dials it: configure the server to connect to `opc.tcp://<node-red-host>:<port>`. The endpoint URL is then not dialled; it stays the server's own URL. Several servers may dial the same port when each endpoint names its server's ApplicationUri in **Server URI**; one endpoint without a Server URI takes any server. After a server restart the session comes back as soon as the server dials in again. A secured connection needs the server certificate uploaded in the endpoint, because the client cannot ask the server for it. The editor's **Browse** uses the deployed flow's connection, since a server dials one connection per client.
+
+#### Overloaded server
+
+A flow can ask more of a server than it can answer — polling every 100 ms a PLC that manages one request per second, or a server that slows down under other load. The endpoint then holds back requests instead of piling them up on the server:
+
+- It limits how many requests the server works on at once and learns that limit from the answer times: answers slower than a quarter of the timeout lower it, fast answers raise it again.
+- A request that would have to wait longer than half the timeout for its turn is not sent. It fails at once with `Server busy: … not sent`, `msg.error.code = "SERVER_BUSY"`, and the node shows a yellow *server busy* status.
+- A request the server does not answer in time while it answers others fails with `msg.error.code = "SERVER_SLOW"`. The connection is kept: replacing the session would be the most expensive thing to ask of an overloaded server.
+- Waiting for a connection, waiting for a turn and retries after a lost connection all count against the message's timeout; an operation that timed out is not sent again. So every message gets a value or an error within the timeout. No answer arrives late, and none are delivered in a burst when the server recovers. The reads the server manages still come back, and once it is fast again so is the flow.
+
+Both errors reach a catch node; a flow that polls can ignore them with a switch on `msg.error.code`. `npm run test:overload` measures this against a throttled OpcPlc simulator (see [Testing](#testing)).
 
 Connect tries, reconnect delay and application name used to be set on each client node, although only the first node opening the shared connection counted. They now belong to the endpoint. A client node from an older flow still provides them while the endpoint leaves the field empty.
 
@@ -106,18 +138,30 @@ Single node for all OPC UA operations. Set via `msg.operation` or the default op
 | `readmultiple` | — | — | Read all items in `msg.items` |
 | `write` | NodeId | Value to write | Write a single variable |
 | `writemultiple` | — | — | Write all items in `msg.items` |
-| `subscribe` | NodeId | — | Subscribe to value changes |
+| `subscribe` | NodeId | — | Subscribe to value changes; `msg.deadband` + `msg.deadbandType` (`absolute` / `percent`), `msg.trigger` (`status`, `statusvalue`, `statusvaluetimestamp`) |
 | `unsubscribe` | NodeId | — | Stop subscription |
+| `setmonitoringmode` | NodeId (or all items) | — | `msg.monitoringMode`: `disabled`, `sampling`, `reporting` |
+| `settriggering` | Triggering NodeId | — | `msg.links` / `msg.removeLinks`: NodeIds reported along when the trigger reports |
 | `browse` | NodeId (default: RootFolder) | — | Browse address space |
 | `method` | — | Input arguments | Call a method (needs `msg.objectNodeId` + `msg.methodNodeId`) |
-| `history` | NodeId | — | Read historical values (needs `msg.startTime` + `msg.endTime`) |
+| `history` | NodeId | — | Historical values between `msg.startTime` and `msg.endTime` (default: last hour); with `msg.aggregate` + `msg.processingInterval` the server's aggregate (ReadProcessed); with `msg.timestamps` the values at those times (ReadAtTime) |
+| `historyevents` | Notifier (default `i=2253`) | — | Stored events; `msg.eventFields`, `msg.eventType` |
+| `historyupdate` | NodeId | `[{value, sourceTimestamp}]` | Insert, replace or update stored values (`msg.updateType`) |
+| `historydelete` | NodeId | — | Delete stored values between `msg.startTime` and `msg.endTime`, or at `msg.timestamps` |
 | `getendpoints` | — | — | Discover server endpoints |
+| `findservers` | — | — | Servers a discovery server knows (`msg.discoveryUrl`, default the endpoint); `msg.onNetwork = true` for FindServersOnNetwork |
 | `readattribute` | NodeId | — | Read BrowseName, DisplayName, etc. |
 | `registernodes` | — | — | Register nodes for fast access |
 | `unregisternodes` | — | — | Release registered nodes |
 | `translatebrowsepath` | — | Browse path | Translate browse path to NodeId |
 
+**Deadband.** `msg.deadband` with `msg.deadbandType = "absolute"` reports a value only when it moved by more than that; `"percent"` is relative to the variable's EURange (an AnalogItem). A server that refuses the filter (no EURange, say) makes the subscribe fail with its status instead of silently reporting every change. The filter is kept when the session is recreated.
+
+**History.** Continuation points are followed until `msg.maxValues` (default 1000) values are there; an unfinished one is released. A Bad status of the server is an error. `historyupdate` answers with the status of every value in `msg.payload` — also when the server refused one, which is then an error. Aggregates are named like the standard ones (`Average`, `Minimum`, `Maximum`, `Count`, `Total`, `Interpolative`, `TimeAverage`, `Range`, `Delta`, …, case-insensitive) or given as the NodeId of an AggregateFunction.
+
 When `msg.items` is present, the client automatically switches to batch mode — even if the operation is set to `read` or `write`.
+
+A batch larger than the server allows per request (its `MaxNodesPerRead` / `MaxNodesPerWrite` operation limits, e.g. 2500 items) is sent as several requests one after the other; the results come back in one message, in the order of `msg.items`. The limits are read once per session.
 
 Every output (including the error output) carries the resolved operation in `msg.operation` — `"read"`, `"write"`, `"browse"`, … (lower-cased), or the more specific `"readmultiple"` / `"writemultiple"` when a batch ran — so a downstream **switch** node can branch on it.
 
@@ -192,7 +236,21 @@ Subscribes to OPC UA events and alarms.
 | Source | Node to monitor (default: `i=2253` — Server node); **Browse** picks it from the server |
 | Event type | e.g. `BaseEventType`, `AlarmConditionType`; the field suggests the standard event types |
 
-Send `msg.action = "subscribe"` to start, `msg.action = "unsubscribe"` to stop. Each event produces a message with `eventType`, `severity`, `message`, `time`, and `sourceName`.
+Send `msg.action = "subscribe"` to start, `msg.action = "unsubscribe"` to stop. Each event produces a message with `eventId`, `eventType`, `sourceNode`, `sourceName`, `severity`, `message`, `time` and `receiveTime`. Alarms and conditions also carry `conditionId`, `conditionName`, `active`, `acked`, `confirmed`, `retain`, `enabled`, `shelvingState` and `comment`.
+
+Alarms are answered through the same node:
+
+| `msg.action` | Effect |
+|---|---|
+| `acknowledge` | Acknowledges the alarm in `msg.payload` (its `conditionId` and `eventId`; `msg.conditionId`/`msg.eventId` override them, `msg.comment` adds a comment) |
+| `confirm` | Confirms it the same way, on servers that support Confirm |
+| `refresh` | ConditionRefresh: the server sends every alarm that is still active or unacknowledged again, e.g. after a deploy |
+| `addcomment` | Adds `msg.comment` to the alarm in `msg.payload` |
+| `enable` / `disable` | Switches the alarm (`msg.conditionId` or `msg.payload.conditionId`) on or off |
+| `timedshelve` | Shelves the alarm for `msg.shelvingTime` ms |
+| `oneshotshelve` / `unshelve` | Shelves it until it clears / ends the shelving |
+
+A refused action (an unknown EventId, an alarm already acknowledged, an alarm without shelving) is an error that reaches a catch node. A successful one answers with `action`, `conditionId` and `statusCode`.
 
 ### opcua-server
 
@@ -351,6 +409,8 @@ Message values are plain JSON, so writes (`write`, `writemultiple`, method input
 
 Arrays (`arrayType: "Array"` or the item's `[]` box) convert every element the same way.
 
+A write the server refuses (`BadTypeMismatch`, `BadNotWritable`, `BadUserAccessDenied`, …) is an error: it reaches a **catch** node and the message leaves with `msg.error`, still carrying `msg.statusCode`. For `writemultiple` one refused item is enough; `msg.payload` keeps the status of every item.
+
 ### Single-value reads
 
 A read that resolves to **exactly one item** — one Item node, or a single-entry `msg.items` — returns a one-element array in `msg.payload` by default (`[{value:false, …}]`), because the client treats `msg.items` as a batch read.
@@ -453,7 +513,18 @@ npm run format:check           # Prettier
 npm run test:functional        # 81 function tests in Docker (example 15)
 npm run test:ui:docker         # 58 UI tests of every node dialog (Docker + headless Chrome)
 node test/live-integration.js  # 36 live integration tests (requires Docker)
+npm run test:overload          # overload test against a throttled OpcPlc (Docker, ~6 min)
 ```
+
+`test:overload` builds Node-RED from the working tree, starts the OpcPlc
+simulator and lets three client nodes poll it while `docker update --cpus`
+throttles the server: every 100 ms and every 1000 ms on 1 % of a CPU, recovery,
+then a server whose speed changes every 20 s (5 %, 1 %, 20 %, 2 %). It prints
+sent, answered and failed requests, answer times and open requests per window,
+and fails if Node-RED stops, a request stays open or is answered later than
+the timeout plus 5 s, the throttled server gets no answer through in a window,
+or reads are not fast and error free once it is back. `--image <name>` tests
+another Node-RED image, `--json <file>` writes the figures.
 
 `test:ui:docker` starts the same stack and drives every edit dialog in a headless
 Chrome (`CHROME_BIN` selects the browser): defaults of new nodes, every field and

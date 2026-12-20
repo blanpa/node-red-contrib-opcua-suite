@@ -68,15 +68,38 @@
     <ul>
         <li><code>msg.action = "subscribe"</code> — Start event subscription (default)</li>
         <li><code>msg.action = "unsubscribe"</code> — Stop event subscription</li>
+        <li><code>msg.action = "acknowledge"</code> — Acknowledge an alarm</li>
+        <li><code>msg.action = "confirm"</code> — Confirm an alarm (if the server supports it)</li>
+        <li><code>msg.action = "refresh"</code> — Ask the server to send every alarm that is
+            still active or unacknowledged again (ConditionRefresh)</li>
+        <li><code>msg.action = "addcomment"</code> — Add <code>msg.comment</code> to an alarm</li>
+        <li><code>msg.action = "enable"</code> / <code>"disable"</code> — Switch an alarm on or off</li>
+        <li><code>msg.action = "timedshelve"</code> — Shelve an alarm for
+            <code>msg.shelvingTime</code> ms; <code>"oneshotshelve"</code> until it clears;
+            <code>"unshelve"</code> ends the shelving (needs the alarm's ShelvingState)</li>
         <li><code>msg.sourceNodeId</code> — NodeId to monitor (default: Server)</li>
     </ul>
     <h3>Output</h3>
     <p>For each event a message is sent with:</p>
     <ul>
-        <li><code>msg.payload.eventType</code></li>
-        <li><code>msg.payload.severity</code></li>
-        <li><code>msg.payload.message</code></li>
-        <li><code>msg.payload.time</code></li>
-        <li><code>msg.payload.sourceName</code></li>
+        <li><code>msg.payload.eventId</code>, <code>eventType</code>, <code>sourceNode</code>,
+            <code>sourceName</code></li>
+        <li><code>msg.payload.severity</code>, <code>message</code>, <code>time</code>,
+            <code>receiveTime</code></li>
     </ul>
+    <p>Alarms and conditions also carry <code>conditionId</code>, <code>conditionName</code>,
+    <code>active</code>, <code>acked</code>, <code>confirmed</code>, <code>retain</code>,
+    <code>enabled</code>, <code>shelvingState</code> and <code>comment</code>.</p>
+    <h3>Acknowledging alarms</h3>
+    <p>Send an alarm message back to this node with <code>msg.action = "acknowledge"</code>
+    (or <code>"confirm"</code>): its <code>msg.payload.conditionId</code> and
+    <code>msg.payload.eventId</code> name the alarm. <code>msg.conditionId</code> and
+    <code>msg.eventId</code> can be set instead, and <code>msg.comment</code> adds a comment.
+    A refused acknowledge (for example an alarm that is already acknowledged) is an error that
+    reaches a catch node.</p>
+    <p><code>addcomment</code> also needs the event (<code>msg.payload</code> or
+    <code>msg.eventId</code>). <code>enable</code>, <code>disable</code> and the shelving actions
+    need only the alarm: <code>msg.conditionId</code> or <code>msg.payload.conditionId</code>.
+    The answer is a message with <code>action</code>, <code>conditionId</code> and
+    <code>statusCode</code>.</p>
 </script>

@@ -268,6 +268,28 @@
   white-space: pre;
 }
 
+/* --- Server certificates -------------------------------------------------- */
+
+.opcua-form .opcua-cert-name {
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.opcua-form .opcua-cert-meta {
+  font-size: 11px;
+  color: var(--red-ui-secondary-text-color, #646464);
+  overflow-wrap: anywhere;
+}
+.opcua-form .opcua-cert-thumb {
+  font-family: monospace;
+}
+.opcua-form .opcua-cert-trusted {
+  color: var(--red-ui-text-color-success, #218358);
+}
+.opcua-form .opcua-cert-rejected {
+  color: var(--red-ui-text-color-error, #ad1625);
+}
+
 /* --- Certificate upload --------------------------------------------------- */
 
 .opcua-form .cert-dropzone {

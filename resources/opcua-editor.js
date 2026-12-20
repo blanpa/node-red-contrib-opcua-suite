@@ -134,6 +134,52 @@
     });
   };
 
+  /**
+   * Lets the user choose a file; resolves { name, data } with data the
+   * file's bytes in base64 (PEM and DER alike), or never when cancelled.
+   */
+  E.pickFile = function (accept) {
+    return new Promise(function (resolve, reject) {
+      var $input = $('<input type="file" style="display:none">')
+        .attr("accept", accept || "")
+        .appendTo(document.body);
+      $input.on("change", function () {
+        var file = this.files && this.files[0];
+        $input.remove();
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          var bytes = new Uint8Array(reader.result);
+          var binary = "";
+          for (var i = 0; i < bytes.length; i++) {
+            binary += String.fromCharCode(bytes[i]);
+          }
+          resolve({ name: file.name, data: btoa(binary) });
+        };
+        reader.onerror = function () {
+          reject(new Error("Cannot read " + file.name));
+        };
+        reader.readAsArrayBuffer(file);
+      });
+      $input.trigger("click");
+    });
+  };
+
+  /** Saves `text` as a file named `name` in the browser's downloads. */
+  E.download = function (name, text) {
+    var url = URL.createObjectURL(
+      new Blob([text], { type: "application/x-pem-file" }),
+    );
+    var $a = $("<a>")
+      .attr({ href: url, download: name })
+      .appendTo(document.body);
+    $a[0].click();
+    $a.remove();
+    setTimeout(function () {
+      URL.revokeObjectURL(url);
+    }, 1000);
+  };
+
   /** All opcua-endpoint config nodes as [{ id, label }]. */
   E.endpoints = function () {
     var list = [];

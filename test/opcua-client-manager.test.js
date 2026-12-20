@@ -842,6 +842,9 @@ describe("OpcUaClientManager", function () {
       mgr.session = {
         read: sinon.stub(),
       };
+      // The call sequence below is about the batch read and its fallback;
+      // the server publishes no operation limits here.
+      mgr._getOperationLimits = sinon.stub().resolves({});
 
       // First call: batch read returns mixed results
       mgr.session.read.onFirstCall().resolves([

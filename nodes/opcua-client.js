@@ -17,12 +17,123 @@ const {
   terminateWithin,
 } = require("../lib/opcua-utils");
 const { NodeClass } = require("node-opcua");
+const {
+  withDeadline,
+  timeLeft,
+  untilDeadline,
+} = require("../lib/message-deadline");
 
 function nodeClassName(nodeClass) {
   if (typeof nodeClass === "string") return nodeClass;
   if (typeof nodeClass === "number")
     return NodeClass[nodeClass] || String(nodeClass);
   return nodeClass != null ? String(nodeClass) : "";
+}
+
+// Errors of the overload guard (lib/request-gate.js, _withTimeout): the
+// request was refused by the client or not answered in time by a server that
+// answers others. Flows can tell them apart by msg.error.code.
+function overloadCode(error) {
+  const m = (error && error.message) || "";
+  if (/Server busy: /.test(m)) return "SERVER_BUSY";
+  if (/No answer within \d+ms: .*the connection is kept/.test(m)) {
+    return "SERVER_SLOW";
+  }
+  return null;
+}
+
+// DataChangeFilter of a subscribe message (OPC 10000-4, 7.22.2):
+// msg.deadband with msg.deadbandType "absolute" (default) or "percent" (of
+// the variable's EURange), and msg.trigger "status", "statusvalue" (default)
+// or "statusvaluetimestamp". null when the message sets none of them.
+const TRIGGERS = {
+  status: "Status",
+  statusvalue: "StatusValue",
+  statusvaluetimestamp: "StatusValueTimestamp",
+};
+function dataChangeOptions(msg) {
+  if (
+    msg.deadband === undefined &&
+    msg.deadbandType === undefined &&
+    msg.trigger === undefined
+  ) {
+    return null;
+  }
+  const trigger = String(msg.trigger || "statusvalue").toLowerCase();
+  if (!TRIGGERS[trigger]) {
+    throw new Error(
+      `Unknown trigger "${msg.trigger}" (status, statusvalue, statusvaluetimestamp)`,
+    );
+  }
+  const deadbandType = String(
+    msg.deadbandType || (msg.deadband !== undefined ? "absolute" : "none"),
+  ).toLowerCase();
+  if (!["none", "absolute", "percent"].includes(deadbandType)) {
+    throw new Error(
+      `Unknown deadbandType "${msg.deadbandType}" (absolute, percent)`,
+    );
+  }
+  const deadband = deadbandType === "none" ? 0 : Number(msg.deadband);
+  if (!Number.isFinite(deadband) || deadband < 0) {
+    throw new Error(`deadband must be a number >= 0, got ${msg.deadband}`);
+  }
+  if (deadbandType === "percent" && deadband > 100) {
+    throw new Error(`A percent deadband must be 0..100, got ${deadband}`);
+  }
+  return { trigger, deadbandType, deadband };
+}
+
+function dataChangeFilter(options) {
+  if (!options) return undefined;
+  const {
+    DataChangeFilter,
+    DataChangeTrigger,
+    DeadbandType,
+  } = require("node-opcua");
+  const type = options.deadbandType;
+  return new DataChangeFilter({
+    trigger: DataChangeTrigger[TRIGGERS[options.trigger]],
+    deadbandType: DeadbandType[type.charAt(0).toUpperCase() + type.slice(1)],
+    deadbandValue: options.deadband,
+  });
+}
+
+/**
+ * Resolves when the server has created the monitored item, rejects when it
+ * refused it (an unsupported deadband, an unknown NodeId). Before, the node
+ * reported "Subscribed" at once and a refusal was never seen by the flow.
+ */
+function untilMonitoring(mgr, item, what) {
+  const created = new Promise((resolve, reject) => {
+    item.once("initialized", resolve);
+    item.once("err", (message) =>
+      reject(new Error(`${what} refused by the server: ${message}`)),
+    );
+  });
+  return mgr._withTimeout
+    ? mgr._withTimeout(created, mgr.operationTimeout, what)
+    : created;
+}
+
+const MONITORING_MODES = {
+  disabled: "Disabled",
+  sampling: "Sampling",
+  reporting: "Reporting",
+};
+
+const isBadStatus = (statusCode) =>
+  typeof statusCode === "string" && statusCode.startsWith("Bad");
+
+/**
+ * A write the server refused (BadTypeMismatch, BadNotWritable, ...) did not
+ * happen, so it fails like any other operation: the error reaches a catch
+ * node. The result stays on the message (error.result) so the flow still sees
+ * the status of every item.
+ */
+function errorWithResult(message, result) {
+  const error = new Error(message);
+  error.result = result;
+  return error;
 }
 
 module.exports = function (RED) {
@@ -83,6 +194,13 @@ module.exports = function (RED) {
                 topic: nodeIdString,
                 interval: opts.interval,
                 queueSize: opts.queueSize,
+                ...(opts.filter
+                  ? {
+                      trigger: opts.filter.trigger,
+                      deadbandType: opts.filter.deadbandType,
+                      deadband: opts.filter.deadband,
+                    }
+                  : {}),
               },
               clientManager,
               (m) => node.send(m),
@@ -219,6 +337,15 @@ module.exports = function (RED) {
           );
           break;
 
+        case "setmonitoringmode":
+          result = await handleSetMonitoringMode(msg, monitorItems);
+          break;
+
+        case "settriggering":
+          if (!subscription) throw new Error("No subscription");
+          result = await handleSetTriggering(msg, monitorItems, subscription);
+          break;
+
         case "browse":
           result = await handleBrowse(msg, clientManager);
           break;
@@ -229,6 +356,22 @@ module.exports = function (RED) {
 
         case "history":
           result = await handleHistory(msg, clientManager);
+          break;
+
+        case "historyevents":
+          result = await handleHistoryEvents(msg, clientManager);
+          break;
+
+        case "historyupdate":
+          result = await handleHistoryUpdate(msg, clientManager);
+          break;
+
+        case "historydelete":
+          result = await handleHistoryDelete(msg, clientManager);
+          break;
+
+        case "findservers":
+          result = await handleFindServers(msg, clientManager);
           break;
 
         case "getendpoints":
@@ -258,11 +401,24 @@ module.exports = function (RED) {
       return result;
     }
 
+    // A message waits for a connection only as long as its time allows
+    // (see lib/message-deadline); the connect goes on for the next ones.
     async function ensureConnected() {
       if (!clientManager.isConnected) {
-        await clientManager.connect();
+        await untilDeadline(
+          clientManager.connect(),
+          "connection to the server",
+        );
       }
     }
+
+    // Every message gets its value or an error within the endpoint's
+    // operation timeout: waits for a connection, reconnects and retries
+    // all count against it.
+    const messageTimeout =
+      Number(endpointConfig.operationTimeout) ||
+      Number(clientManager.operationTimeout) ||
+      10000;
 
     // DEBT-01: the entire retry loop / single-flight lock / exponential-backoff
     // policy lives in OpcUaClientManager.reconnect(). The retryAttempts config
@@ -298,47 +454,63 @@ module.exports = function (RED) {
         clientManager._isConnectionLostError(error);
 
       try {
-        let result;
-        let attempt = 0;
         // Bounded retry loop. Each iteration: ensure connected, run the op.
         // On a connection-lost error (and while retries remain) reconnect,
-        // back off, and try again. Non-connection errors propagate at once.
-        for (;;) {
-          try {
-            await ensureConnected();
-            result = await executeOperation(msg, operation, send);
-            break;
-          } catch (error) {
-            if (!isConnLost(error) || attempt >= maxOperationRetries) {
-              throw error;
-            }
-            attempt++;
-            if (verboseLog) {
-              node.warn(
-                `Connection lost (${error.message}) – reconnect attempt ` +
-                  `${attempt}/${maxOperationRetries}...`,
+        // back off, and try again. Non-connection errors propagate at once,
+        // and so does any error once the message's time is up: an operation
+        // that timed out is not sent again.
+        const result = await withDeadline(messageTimeout, async () => {
+          let attempt = 0;
+          for (;;) {
+            try {
+              await ensureConnected();
+              return await executeOperation(msg, operation, send);
+            } catch (error) {
+              if (
+                !isConnLost(error) ||
+                attempt >= maxOperationRetries ||
+                timeLeft() <= 0
+              ) {
+                throw error;
+              }
+              attempt++;
+              if (verboseLog) {
+                node.warn(
+                  `Connection lost (${error.message}) – reconnect attempt ` +
+                    `${attempt}/${maxOperationRetries}...`,
+                );
+              }
+              node.status({
+                fill: "yellow",
+                shape: "ring",
+                text: "reconnecting...",
+              });
+              try {
+                await untilDeadline(
+                  clientManager.reconnect({
+                    reason: "session-lost",
+                    maxAttempts: retryAttempts,
+                  }),
+                  "connection to the server",
+                );
+              } catch (reconnectErr) {
+                // Reconnect itself failed; if no retries remain surface it,
+                // otherwise the loop's next ensureConnected() will try again.
+                if (attempt >= maxOperationRetries || timeLeft() <= 0) {
+                  throw reconnectErr;
+                }
+              }
+              // Exponential backoff (capped) so we don't hammer a flapping link.
+              const backoff = Math.min(
+                retryBackoffMs * 2 ** (attempt - 1),
+                2000,
+              );
+              await new Promise((r) =>
+                setTimeout(r, Math.max(0, Math.min(backoff, timeLeft()))),
               );
             }
-            node.status({
-              fill: "yellow",
-              shape: "ring",
-              text: "reconnecting...",
-            });
-            try {
-              await clientManager.reconnect({
-                reason: "session-lost",
-                maxAttempts: retryAttempts,
-              });
-            } catch (reconnectErr) {
-              // Reconnect itself failed; if no retries remain surface it,
-              // otherwise the loop's next ensureConnected() will try again.
-              if (attempt >= maxOperationRetries) throw reconnectErr;
-            }
-            // Exponential backoff (capped) so we don't hammer a flapping link.
-            const backoff = Math.min(retryBackoffMs * 2 ** (attempt - 1), 2000);
-            await new Promise((r) => setTimeout(r, backoff));
           }
-        }
+        });
 
         if (result === undefined) {
           done();
@@ -350,9 +522,19 @@ module.exports = function (RED) {
         send(msg);
         done();
       } catch (error) {
-        node.error(`Operation error: ${error.message}`);
-        node.status({ fill: "red", shape: "ring", text: "error" });
+        const overload = overloadCode(error);
+        if (overload) {
+          // The connection is fine, the server has too much to do: the
+          // request was not sent or not answered in time. done(error) below
+          // still logs it and reaches a catch node.
+          node.status({ fill: "yellow", shape: "ring", text: "server busy" });
+        } else {
+          node.error(`Operation error: ${error.message}`);
+          node.status({ fill: "red", shape: "ring", text: "error" });
+        }
+        if (error.result) Object.assign(msg, error.result);
         msg.error = createError(error.message, error);
+        if (overload) msg.error.code = overload;
         send(msg);
         done(error);
       }
@@ -513,11 +695,18 @@ module.exports = function (RED) {
       msg.dataTypeNodeId || null,
       msg.arrayType || null,
     );
-    return {
+    const output = {
       payload: value,
       statusCode: result.statusCode,
       nodeId: nodeIdString,
     };
+    if (isBadStatus(result.statusCode)) {
+      throw errorWithResult(
+        `Write to ${nodeIdString} rejected: ${result.statusCode}`,
+        output,
+      );
+    }
+    return output;
   }
 
   // ─── Multiple Write ───
@@ -590,11 +779,21 @@ module.exports = function (RED) {
       itemName: items[idx].itemName || items[idx].name || undefined,
     }));
 
-    return {
+    const output = {
       payload: enrichedResults,
       operation: "writemultiple",
       count: enrichedResults.length,
     };
+    const rejected = enrichedResults.filter((r) => isBadStatus(r.statusCode));
+    if (rejected.length > 0) {
+      const first = rejected[0];
+      throw errorWithResult(
+        `${rejected.length} of ${enrichedResults.length} writes rejected ` +
+          `(first: ${first.nodeId}: ${first.statusCode})`,
+        output,
+      );
+    }
+    return output;
   }
 
   // ─── Subscribe ───
@@ -618,10 +817,11 @@ module.exports = function (RED) {
 
     const interval = msg.interval || 1000;
     const queueSize = msg.queueSize || 10;
+    const filter = dataChangeOptions(msg);
 
     // Remember this subscription so it can be replayed after a reconnect.
     if (subscribedTopics) {
-      subscribedTopics.set(nodeIdString, { interval, queueSize });
+      subscribedTopics.set(nodeIdString, { interval, queueSize, filter });
     }
 
     if (!subscription) {
@@ -649,7 +849,12 @@ module.exports = function (RED) {
     const monitorItem = ClientMonitoredItem.create(
       subscription,
       { nodeId: opcuaNodeId, attributeId: 13 },
-      { samplingInterval: interval, discardOldest: true, queueSize },
+      {
+        samplingInterval: interval,
+        discardOldest: true,
+        queueSize,
+        filter: dataChangeFilter(filter),
+      },
     );
 
     monitorItem.on("changed", (dataValue) => {
@@ -667,8 +872,111 @@ module.exports = function (RED) {
       });
     });
 
+    // Registered before waiting for the server, so a second subscribe of the
+    // same topic meanwhile (a replay after a reconnect, a message) finds it.
     monitorItems.set(nodeIdString, monitorItem);
+    try {
+      await untilMonitoring(
+        mgr,
+        monitorItem,
+        `Subscription of ${nodeIdString}`,
+      );
+    } catch (error) {
+      if (monitorItems.get(nodeIdString) === monitorItem) {
+        monitorItems.delete(nodeIdString);
+      }
+      // A refused item is not replayed after a reconnect either.
+      if (subscribedTopics && /refused by the server/.test(error.message)) {
+        subscribedTopics.delete(nodeIdString);
+      }
+      try {
+        await monitorItem.terminate();
+      } catch (e) {
+        /* already terminated by node-opcua */
+      }
+      throw error;
+    }
+
     if (announce) send({ ...msg, payload: "Subscribed", nodeId: nodeIdString });
+  }
+
+  // ─── Monitoring mode and triggering ───
+
+  /**
+   * SetMonitoringMode (OPC 10000-4, 5.12.4): "disabled" stops sampling,
+   * "sampling" samples without reporting (for triggered items), "reporting"
+   * resumes. For msg.topic, or for every subscribed item without one.
+   */
+  async function handleSetMonitoringMode(msg, monitorItems) {
+    const mode = String(msg.monitoringMode || "").toLowerCase();
+    if (!MONITORING_MODES[mode]) {
+      throw new Error(
+        `msg.monitoringMode must be disabled, sampling or reporting, got "${msg.monitoringMode}"`,
+      );
+    }
+    const topic = msg.topic || msg.nodeId;
+    const items = topic
+      ? [[topic, monitorItems.get(topic)]]
+      : [...monitorItems.entries()];
+    if (!items.length || !items[0][1]) {
+      throw new Error(`Not subscribed: ${topic || "no subscribed items"}`);
+    }
+    const { MonitoringMode } = require("node-opcua");
+    const results = [];
+    for (const [nodeId, item] of items) {
+      const statusCode = await item.setMonitoringMode(
+        MonitoringMode[MONITORING_MODES[mode]],
+      );
+      results.push({ nodeId, statusCode: String(statusCode) });
+    }
+    const rejected = results.filter((r) => isBadStatus(r.statusCode));
+    if (rejected.length) {
+      throw errorWithResult(
+        `Monitoring mode refused for ${rejected[0].nodeId}: ${rejected[0].statusCode}`,
+        { payload: results },
+      );
+    }
+    return { payload: results, monitoringMode: mode };
+  }
+
+  /**
+   * SetTriggering (OPC 10000-4, 5.12.5): the items in msg.links report
+   * whenever msg.topic reports. Link items set to "sampling" so they report
+   * only then. msg.removeLinks removes links. All must be subscribed.
+   */
+  async function handleSetTriggering(msg, monitorItems, subscription) {
+    const topic = msg.topic || msg.nodeId;
+    const lookup = (nodeId) => {
+      const item = monitorItems.get(nodeId);
+      if (!item) throw new Error(`Not subscribed: ${nodeId}`);
+      return item;
+    };
+    const trigger = lookup(topic);
+    const add = (msg.links || []).map(lookup);
+    const remove = (msg.removeLinks || []).map(lookup);
+    if (!add.length && !remove.length) {
+      throw new Error(
+        "msg.links or msg.removeLinks must list subscribed NodeIds",
+      );
+    }
+    const response = await subscription.setTriggering(
+      trigger,
+      add.length ? add : null,
+      remove.length ? remove : null,
+    );
+    const statuses = [
+      ...(response.addResults || []),
+      ...(response.removeResults || []),
+    ].map(String);
+    const bad = statuses.find((c) => isBadStatus(c));
+    if (bad) throw new Error(`Triggering refused: ${bad}`);
+    return {
+      payload: {
+        trigger: topic,
+        added: msg.links || [],
+        removed: msg.removeLinks || [],
+      },
+    };
   }
 
   // ─── Unsubscribe ───
@@ -762,26 +1070,130 @@ module.exports = function (RED) {
 
   // ─── History Read ───
 
-  async function handleHistory(msg, mgr) {
+  function historyNode(msg) {
     const nodeIdString = msg.topic || msg.nodeId;
     if (!nodeIdString) throw new Error("NodeId missing");
     const nodeId = parseNodeId(nodeIdString);
     if (!nodeId) throw new Error(`Invalid NodeId: ${nodeIdString}`);
+    return { nodeId, nodeIdString };
+  }
 
-    const startTime =
-      msg.startTime || msg.payload?.startTime || new Date(Date.now() - 3600000);
-    const endTime = msg.endTime || msg.payload?.endTime || new Date();
+  function historyRange(msg) {
+    return {
+      startTime:
+        msg.startTime ||
+        msg.payload?.startTime ||
+        new Date(Date.now() - 3600000),
+      endTime: msg.endTime || msg.payload?.endTime || new Date(),
+    };
+  }
 
-    const result = await mgr.historyRead(nodeId, startTime, endTime, {
-      maxValues: msg.maxValues || 1000,
-    });
-
+  /**
+   * HistoryRead of values (OPC 10000-11): raw values between startTime and
+   * endTime; with msg.aggregate the server's aggregate over intervals of
+   * msg.processingInterval ms; with msg.timestamps the values at those times.
+   * Continuation points are followed up to msg.maxValues values.
+   */
+  async function handleHistory(msg, mgr) {
+    const { nodeId, nodeIdString } = historyNode(msg);
+    const { startTime, endTime } = historyRange(msg);
+    const maxValues = msg.maxValues || 1000;
+    let result;
+    let kind = "raw";
+    if (Array.isArray(msg.timestamps)) {
+      kind = "attime";
+      result = await mgr.historyReadAtTime(nodeId, msg.timestamps, {
+        useSimpleBounds: msg.useSimpleBounds,
+      });
+    } else if (msg.aggregate) {
+      kind = "processed";
+      result = await mgr.historyReadProcessed(
+        nodeId,
+        startTime,
+        endTime,
+        msg.aggregate,
+        msg.processingInterval || 0,
+        { maxValues },
+      );
+    } else {
+      result = await mgr.historyRead(nodeId, startTime, endTime, {
+        maxValues,
+        returnBounds: msg.returnBounds,
+        isReadModified: msg.isReadModified,
+      });
+    }
     return {
       payload: result.values,
       statusCode: result.statusCode,
       nodeId: nodeIdString,
       count: result.count,
+      historyType: kind,
     };
+  }
+
+  /** Stored events of an event notifier (msg.topic, default the Server). */
+  async function handleHistoryEvents(msg, mgr) {
+    const { nodeId, nodeIdString } = historyNode({
+      topic: msg.topic || msg.nodeId || "i=2253",
+    });
+    const { startTime, endTime } = historyRange(msg);
+    const result = await mgr.historyReadEvents(nodeId, startTime, endTime, {
+      fields: msg.eventFields,
+      eventType: msg.eventType,
+      maxValues: msg.maxValues || 1000,
+    });
+    return {
+      payload: result.events,
+      statusCode: result.statusCode,
+      nodeId: nodeIdString,
+      count: result.count,
+    };
+  }
+
+  /**
+   * HistoryUpdate: msg.payload is the list of { value, sourceTimestamp }
+   * to store; msg.updateType "insert", "replace" or "update" (default).
+   */
+  async function handleHistoryUpdate(msg, mgr) {
+    const { nodeId, nodeIdString } = historyNode(msg);
+    return historyUpdateResult(nodeIdString, () =>
+      mgr.historyUpdateData(nodeId, msg.payload, msg.updateType || "update", {
+        dataType: msg.datatype || msg.dataType || null,
+      }),
+    );
+  }
+
+  /** The status of every value is msg.payload, also when one was refused. */
+  async function historyUpdateResult(nodeIdString, update) {
+    const out = (r) => ({
+      payload: r.operationResults,
+      statusCode: r.statusCode,
+      nodeId: nodeIdString,
+    });
+    try {
+      return out(await update());
+    } catch (error) {
+      if (!error.result) throw error;
+      throw errorWithResult(error.message, out(error.result));
+    }
+  }
+
+  /** Deletes stored values: msg.timestamps, else startTime..endTime. */
+  async function handleHistoryDelete(msg, mgr) {
+    const { nodeId, nodeIdString } = historyNode(msg);
+    const range = Array.isArray(msg.timestamps)
+      ? { times: msg.timestamps }
+      : (() => {
+          if (!msg.startTime || !msg.endTime) {
+            throw new Error(
+              "historydelete needs msg.startTime and msg.endTime, or msg.timestamps",
+            );
+          }
+          return { startTime: msg.startTime, endTime: msg.endTime };
+        })();
+    return historyUpdateResult(nodeIdString, () =>
+      mgr.historyDelete(nodeId, range),
+    );
   }
 
   // ─── Get Endpoints ───
@@ -790,6 +1202,21 @@ module.exports = function (RED) {
     const url = msg.endpointUrl || msg.payload;
     const endpoints = await mgr.getEndpoints(url || undefined);
     return { payload: endpoints, count: endpoints.length };
+  }
+
+  /**
+   * FindServers on msg.discoveryUrl (else the endpoint); with
+   * msg.onNetwork = true FindServersOnNetwork of a LDS-ME, filtered by
+   * msg.capabilities.
+   */
+  async function handleFindServers(msg, mgr) {
+    const url =
+      msg.discoveryUrl ||
+      (typeof msg.payload === "string" ? msg.payload : undefined);
+    const servers = msg.onNetwork
+      ? await mgr.findServersOnNetwork(url, { capabilities: msg.capabilities })
+      : await mgr.findServers(url, { serverUris: msg.serverUris });
+    return { payload: servers, count: servers.length };
   }
 
   // ─── Read Attribute ───

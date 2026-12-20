@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Security
+
+- **Unknown server certificates are rejected.** With Sign or Sign and
+  encrypt, the client used node-opcua's default PKI, which (in the version in
+  the lockfile) accepted any server certificate: a server swapped for another
+  one, or a man in the middle, went unnoticed. The client now uses its own PKI
+  in `<userDir>/opcua-client-pki` and refuses a server whose certificate is not
+  trusted. **Action needed after the update:** open each secured endpoint,
+  check the certificate listed under *Trusted servers* (subject, ApplicationURI,
+  SHA-1 thumbprint) and click **Trust**; or upload the server certificate in
+  the endpoint, which trusts it. Admin routes:
+  `GET /opcua-endpoint/server-certs`,
+  `POST /opcua-endpoint/server-certs/trust` and `…/reject` (`flows.write`).
+- The client PKI lives in the Node-RED user directory, i.e. in the `/data`
+  volume in Docker, instead of `~/.config/node-opcua-default-nodejs/PKI`,
+  which was lost with the container. On the first start the client
+  certificate and trust lists of that folder are taken over, so servers that
+  trust the client keep doing so.
+
 ### Changed
 
 - **All edit dialogs share one design.** They load a common stylesheet and
@@ -33,6 +52,59 @@
 
 ### Added
 
+- **Acknowledge, confirm and refresh alarms** in the event node:
+  `msg.action = "acknowledge"`/`"confirm"` with an alarm message from the node
+  (or `msg.conditionId` and `msg.eventId`), optional `msg.comment`;
+  `msg.action = "refresh"` calls ConditionRefresh so a flow deployed after an
+  alarm came up learns about it. Alarm events now carry `conditionId`,
+  `conditionName`, `active`, `acked`, `confirmed` and `retain`.
+- **More alarm actions:** `addcomment`, `enable`, `disable`, `timedshelve`
+  (`msg.shelvingTime` ms), `oneshotshelve` and `unshelve`. The condition's own
+  method is called when the server exposes one. Alarm events also carry
+  `enabled`, `shelvingState` and `comment`.
+- **Deadband and trigger for subscriptions.** `msg.deadband` with
+  `msg.deadbandType` `"absolute"` or `"percent"` (of the EURange) and
+  `msg.trigger` (`status`, `statusvalue`, `statusvaluetimestamp`) set a
+  DataChangeFilter, which the server applies: fewer notifications for noisy
+  values. A filter the server refuses is an error, and the filter is kept when
+  the session is recreated. New operations `setmonitoringmode`
+  (`msg.monitoringMode` disabled/sampling/reporting) and `settriggering`
+  (`msg.links`, `msg.removeLinks`).
+- **Historical access beyond raw values.** `history` with `msg.aggregate`
+  reads the server's aggregates (ReadProcessed: Average, Minimum, Maximum,
+  Count, Total, Interpolative, … per `msg.processingInterval`), with
+  `msg.timestamps` the values at given times (ReadAtTime). New operations
+  `historyevents` (stored events), `historyupdate` (insert, replace, update
+  values; status per value) and `historydelete` (time range or single times).
+  Continuation points are followed up to `msg.maxValues` and released after;
+  a Bad history status is an error instead of an empty result.
+- **`findservers`:** FindServers on a discovery server or the endpoint, and
+  with `msg.onNetwork` FindServersOnNetwork of a LDS-ME. Discovery requests
+  now present the same certificate and ApplicationURI as the session and end
+  within the operation timeout.
+- **Company CAs and revocation lists.** The endpoint dialog's *Certificate
+  authorities* takes CA certificates and their CRLs: a trusted CA accepts every
+  server certificate it issued. A missing or revoked CRL entry refuses the
+  server as OPC UA requires (`BadCertificateRevocationUnknown`,
+  `BadCertificateRevoked`), and each certificate error now says what to do.
+- **Client certificate management.** The dialog shows the client certificate
+  with its validity; it can be downloaded, renewed (same key and URI), or
+  replaced by one a company CA signed from a CSR the dialog creates. The
+  previous certificate is kept as `*.previous`. The endpoint warns at deploy
+  when the certificate expires within 30 days.
+- **Reverse Connect.** With *Reverse Connect* on the endpoint, the server
+  dials Node-RED's listen port (OPC UA Part 6, 7.1.3), for PLCs behind a
+  firewall. Several servers may share a port, told apart by their
+  ApplicationUri. The session comes back when the server dials in again after
+  a restart.
+- **`docs/opcua-conformance.md`** lists which OPC UA client facets and
+  conformance units are implemented, with the test for each, and which are
+  not.
+- **Batches follow the server's OperationLimits.** `readmultiple` and
+  `writemultiple` with more items than the server's MaxNodesPerRead or
+  MaxNodesPerWrite failed with `BadTooManyOperations`; they are now split into
+  requests the server accepts, and the results come back in item order. The
+  limits are read once per session.
 - **NodeId picker.** Item, method, event and browser nodes have a **Browse**
   button that opens the address space of a deployed endpoint and fills in the
   chosen node. In the item node it also fills an empty name and data type; in
@@ -61,6 +133,42 @@
 
 ### Fixed
 
+- **The server worked on requests the client had given up on.** node-opcua
+  tells the server it waits 15 s (the RequestHeader timeoutHint), while the
+  client gives up after its 10 s operation timeout; an overloaded server kept
+  working on abandoned requests. The hint is now the operation timeout plus
+  one second.
+
+- **An overloaded server brought the flow to a halt.** Every message went to
+  the server at once. Polled faster than it could answer, the server queued
+  them until answers took longer than the timeout; a timeout counted as a dead
+  connection, the session was replaced (expensive for a server that is already
+  overloaded), and messages arriving meanwhile waited for that reconnect. When
+  the server recovered they were all answered at once, ~40 s late. The endpoint
+  now limits the requests the server works on to what it answers in time
+  (learnt from the answer times). A request that would wait longer than half
+  the timeout fails at once with `msg.error.code = "SERVER_BUSY"` and is not
+  sent; one the server does not answer while it answers others fails with
+  `"SERVER_SLOW"` and the connection is kept. The node shows a yellow *server
+  busy* status. Waiting for a connection and retries count against the
+  message's timeout, so a read that timed out is no longer sent again after a
+  reconnect. `npm run test:overload` measures this against a throttled
+  OpcPlc.
+- **A write the server refused was reported as success.** `write` and
+  `writemultiple` sent the message on with a `Bad…` status code and no error,
+  so a catch node never saw it. A refused write is now an error; the message
+  still carries `msg.statusCode` (and for `writemultiple` the status of every
+  item in `msg.payload`), and one refused item is enough to fail the batch.
+- **An uploaded server certificate in PEM format broke the connection**
+  (`Invalid certificate chain: block length exceeds buffer length`): it was
+  passed on as PEM text instead of DER.
+- **The client's ApplicationURI did not match its certificate** when the host
+  name changed, for example with each new Docker container, and strict
+  servers refused the session with `BadCertificateUriInvalid`. The URI is now
+  taken from the certificate.
+- **An event raised right after "Event subscription active" was lost.** The
+  message went out before the server had created the monitored item; the node
+  now waits for it.
 - **Picking a method with Browse did not fill in its object.** Node-RED
   detaches the dialog below a second tray and re-attaches it only after the
   close animation, so the object field could not be found when the choice

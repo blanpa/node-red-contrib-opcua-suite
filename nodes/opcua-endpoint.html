@@ -42,6 +42,20 @@
                 applicationName: { value: "" },
                 maxReconnectAttempts: { value: "", validate: optionalInt(0) },
                 reconnectDelay: { value: "", validate: optionalInt(100) },
+                // Reverse Connect: the server dials this port of Node-RED.
+                reverseConnect: { value: false },
+                reverseConnectPort: {
+                    value: "",
+                    validate: function (v) {
+                        // Only needed with Reverse Connect on (the open dialog's
+                        // checkbox, else the saved value).
+                        var $on = $("#node-config-input-reverseConnect");
+                        if (!($on.length ? $on.is(":checked") : this.reverseConnect)) return true;
+                        var n = parseInt(v, 10);
+                        return n > 0 && n < 65536;
+                    },
+                },
+                reverseServerUri: { value: "" },
             },
             credentials: {
                 userName: { type: "text" },
@@ -67,6 +81,8 @@
                         $("#node-config-input-securityPolicy").val("Basic256Sha256");
                     }
                     updatePolicyHint();
+                    if (!none && !serverCertsLoaded) loadServerCerts();
+                    if (!none) loadPki();
                 }
                 function updatePolicyHint() {
                     var p = $("#node-config-input-securityPolicy").val();
@@ -74,6 +90,217 @@
                     var none = $("#node-config-input-securityMode").val() === "None";
                     $("#opcua-ep-deprecated").toggle(deprecated && !none);
                 }
+                // --- Server certificates (shared client PKI) ---
+                var serverCertsLoaded = false;
+                function certName(c) {
+                    var cn = /CN=([^,]+)/.exec(c.subject || "");
+                    return cn ? cn[1] : c.applicationUri || c.file;
+                }
+                function certRow(c, trusted) {
+                    var $row = $('<div class="opcua-table-row">');
+                    var $text = $('<div class="opcua-col-grow">').appendTo($row);
+                    $('<div class="opcua-cert-name">')
+                        .append($('<i class="fa">').addClass(trusted ? "fa-check-circle opcua-cert-trusted" : "fa-ban opcua-cert-rejected"))
+                        .append(document.createTextNode(" " + certName(c) + (trusted ? "" : " (rejected)")))
+                        .appendTo($text);
+                    $('<div class="opcua-cert-meta">')
+                        .text((c.applicationUri ? c.applicationUri + " · " : "") + "valid until " + String(c.validTo).slice(0, 10))
+                        .appendTo($text);
+                    $('<div class="opcua-cert-meta opcua-cert-thumb">')
+                        .text("SHA-1 " + c.thumbprint.toUpperCase().match(/../g).join(":"))
+                        .appendTo($text);
+                    $('<button type="button" class="red-ui-button red-ui-button-small opcua-col-btn">')
+                        .text(trusted ? "Remove trust" : "Trust")
+                        .on("click", function () {
+                            var $btn = $(this).prop("disabled", true);
+                            OpcUaEditor.post(CERT_ROUTE_PREFIX + "/server-certs/" + (trusted ? "reject" : "trust"), {
+                                thumbprint: c.thumbprint,
+                            }).then(loadServerCerts, function (err) {
+                                $btn.prop("disabled", false);
+                                RED.notify(err.message, "error");
+                            });
+                        })
+                        .appendTo($row);
+                    return $row;
+                }
+                function loadServerCerts() {
+                    serverCertsLoaded = true;
+                    var $list = $("#opcua-ep-servercerts");
+                    $.getJSON(CERT_ROUTE_PREFIX + "/server-certs").then(
+                        function (data) {
+                            $list.empty();
+                            (data.rejected || []).forEach(function (c) { $list.append(certRow(c, false)); });
+                            (data.trusted || []).forEach(function (c) { $list.append(certRow(c, true)); });
+                            if (!$list.children().length) {
+                                $('<div class="opcua-empty">').text("No server certificate yet. Deploy and connect once, then refresh.").appendTo($list);
+                            }
+                        },
+                        function (xhr) {
+                            var msg = (xhr.responseJSON && xhr.responseJSON.error) || xhr.statusText || "Request failed";
+                            $list.empty().append($('<div class="opcua-empty">').text("Cannot list server certificates: " + msg));
+                        },
+                    );
+                }
+                $("#opcua-ep-servercerts-refresh").on("click", loadServerCerts);
+
+                function failed(xhr) {
+                    return (xhr && xhr.responseJSON && xhr.responseJSON.error) || (xhr && xhr.statusText) || "Request failed";
+                }
+
+                // --- Certificate authorities (shared client PKI) ---
+                function authorityRow(c) {
+                    var $row = $('<div class="opcua-table-row">');
+                    var $text = $('<div class="opcua-col-grow">').appendTo($row);
+                    var ok = c.crl && !c.crlExpired;
+                    $('<div class="opcua-cert-name">')
+                        .append($('<i class="fa">').addClass(ok ? "fa-check-circle opcua-cert-trusted" : "fa-exclamation-triangle opcua-cert-rejected"))
+                        .append(document.createTextNode(" " + certName(c) + (c.trusted ? "" : " (chain only)")))
+                        .appendTo($text);
+                    var crl = !c.crl
+                        ? "No revocation list: servers it issued are refused (BadCertificateRevocationUnknown). Add its CRL."
+                        : "CRL of " + c.crl.thisUpdate.slice(0, 10) +
+                          (c.crl.nextUpdate ? ", next update " + c.crl.nextUpdate.slice(0, 10) : "") +
+                          ", " + c.crl.revoked + " revoked" +
+                          (c.crlExpired ? " (outdated: add the current CRL)" : "");
+                    $('<div class="opcua-cert-meta">').text(crl).appendTo($text);
+                    $('<div class="opcua-cert-meta">').text("valid until " + String(c.validTo).slice(0, 10)).appendTo($text);
+                    $('<div class="opcua-cert-meta opcua-cert-thumb">')
+                        .text("SHA-1 " + c.thumbprint.toUpperCase().match(/../g).join(":"))
+                        .appendTo($text);
+                    $('<button type="button" class="red-ui-button red-ui-button-small opcua-col-btn">')
+                        .text("Remove")
+                        .on("click", function () {
+                            var $btn = $(this).prop("disabled", true);
+                            OpcUaEditor.post(CERT_ROUTE_PREFIX + "/authorities/remove", { thumbprint: c.thumbprint }).then(
+                                loadAuthorities,
+                                function (err) {
+                                    $btn.prop("disabled", false);
+                                    RED.notify(err.message, "error");
+                                },
+                            );
+                        })
+                        .appendTo($row);
+                    return $row;
+                }
+                function loadAuthorities() {
+                    var $list = $("#opcua-ep-authorities");
+                    $.getJSON(CERT_ROUTE_PREFIX + "/authorities").then(
+                        function (list) {
+                            $list.empty();
+                            list.forEach(function (c) { $list.append(authorityRow(c)); });
+                            if (!list.length) {
+                                $('<div class="opcua-empty">').text("No certificate authority.").appendTo($list);
+                            }
+                        },
+                        function (xhr) {
+                            $list.empty().append($('<div class="opcua-empty">').text("Cannot list certificate authorities: " + failed(xhr)));
+                        },
+                    );
+                }
+                function upload(route, extra, done) {
+                    return OpcUaEditor.pickFile(".pem,.der,.crt,.cer,.crl").then(function (file) {
+                        return OpcUaEditor.post(CERT_ROUTE_PREFIX + route, $.extend({ data: file.data }, extra || {}));
+                    }).then(done, function (err) {
+                        RED.notify(err.message, "error");
+                    });
+                }
+                $("#opcua-ep-ca-add").on("click", function () {
+                    upload("/authorities", { trust: $("#opcua-ep-ca-trust").is(":checked") }, function () {
+                        loadAuthorities();
+                        loadServerCerts();
+                    });
+                });
+                $("#opcua-ep-crl-add").on("click", function () {
+                    upload("/authorities/crl", null, loadAuthorities);
+                });
+                $("#opcua-ep-authorities-refresh").on("click", loadAuthorities);
+
+                // --- The client's own certificate ---
+                var ownCert = null;
+                function showOwnCert(c) {
+                    ownCert = c && c.thumbprint ? c : null;
+                    var $box = $("#opcua-ep-owncert").empty();
+                    if (!ownCert) {
+                        $('<div class="opcua-empty">').text("Created at the first secured connection.").appendTo($box);
+                        return;
+                    }
+                    var $row = $('<div class="opcua-table-row">').appendTo($box);
+                    var $text = $('<div class="opcua-col-grow">').appendTo($row);
+                    $('<div class="opcua-cert-name">')
+                        .append($('<i class="fa">').addClass(c.expiresSoon ? "fa-exclamation-triangle opcua-cert-rejected" : "fa-id-card-o"))
+                        .append(document.createTextNode(" " + certName(c)))
+                        .appendTo($text);
+                    $('<div class="opcua-cert-meta">').text(c.applicationUri).appendTo($text);
+                    $('<div class="opcua-cert-meta">')
+                        .text(
+                            (c.selfSigned ? "self-signed" : "issued by " + (/CN=([^,]+)/.exec(c.issuer || "") || [0, c.issuer])[1]) +
+                            " · valid until " + c.validTo.slice(0, 10) +
+                            (c.daysLeft < 0 ? " (expired)" : " (" + c.daysLeft + " days)"),
+                        )
+                        .appendTo($text);
+                    $('<div class="opcua-cert-meta opcua-cert-thumb">')
+                        .text("SHA-1 " + c.thumbprint.toUpperCase().match(/../g).join(":"))
+                        .appendTo($text);
+                }
+                function loadOwnCert() {
+                    $.getJSON(CERT_ROUTE_PREFIX + "/client-cert").then(showOwnCert, function (xhr) {
+                        $("#opcua-ep-owncert").empty().append($('<div class="opcua-empty">').text("Cannot read the client certificate: " + failed(xhr)));
+                    });
+                }
+                $("#opcua-ep-owncert-download").on("click", function () {
+                    if (ownCert) OpcUaEditor.download("node-red-opcua-client.pem", ownCert.pem);
+                });
+                $("#opcua-ep-owncert-renew").on("click", function () {
+                    var $btn = $(this).prop("disabled", true);
+                    OpcUaEditor.post(CERT_ROUTE_PREFIX + "/client-cert/renew", {}).then(
+                        function (c) {
+                            $btn.prop("disabled", false);
+                            showOwnCert(c);
+                            RED.notify("New client certificate created. Servers that trusted the old one must trust this one; connections use it after the next deploy.", "warning");
+                        },
+                        function (err) {
+                            $btn.prop("disabled", false);
+                            RED.notify(err.message, "error");
+                        },
+                    );
+                });
+                $("#opcua-ep-owncert-csr").on("click", function () {
+                    OpcUaEditor.post(CERT_ROUTE_PREFIX + "/client-cert/csr", {}).then(
+                        function (r) {
+                            OpcUaEditor.download("node-red-opcua-client.csr", r.csr);
+                        },
+                        function (err) {
+                            RED.notify(err.message, "error");
+                        },
+                    );
+                });
+                $("#opcua-ep-owncert-install").on("click", function () {
+                    upload("/client-cert/install", null, function (c) {
+                        showOwnCert(c);
+                        RED.notify("Signed client certificate installed. Connections use it after the next deploy.", "success");
+                    });
+                });
+
+                var pkiLoaded = false;
+                function loadPki() {
+                    if (pkiLoaded) return;
+                    pkiLoaded = true;
+                    loadAuthorities();
+                    loadOwnCert();
+                }
+
+                // --- Reverse Connect ---
+                function updateReverseUI() {
+                    var on = $("#node-config-input-reverseConnect").is(":checked");
+                    $("#opcua-ep-reverse").toggle(on);
+                    $("#node-config-input-endpointUrl").attr(
+                        "placeholder",
+                        on ? "the server's URL (not dialled with Reverse Connect)" : "opc.tcp://host:4840/path",
+                    );
+                }
+                $("#node-config-input-reverseConnect").on("change", updateReverseUI);
+                updateReverseUI();
+
                 OpcUaEditor.keepValue("#node-config-input-securityMode", node.securityMode || "None");
                 OpcUaEditor.keepValue("#node-config-input-securityPolicy", node.securityPolicy || "None");
                 $("#node-config-input-securityMode").on("change", updateSecurityUI);
@@ -107,6 +334,7 @@
                     node.maxReconnectAttempts !== "" && node.maxReconnectAttempts !== undefined ||
                     node.reconnectDelay !== "" && node.reconnectDelay !== undefined ||
                     Number(node.poolSize) > 1 ||
+                    node.reverseConnect ||
                     Number(node.operationTimeout) !== 10000;
                 if (tuned) OpcUaEditor.expand("#opcua-ep-behaviour");
                 OpcUaEditor.sections("#opcua-ep-form");
@@ -210,6 +438,49 @@
                         <span class="cert-clear" title="Remove"><i class="fa fa-times"></i></span>
                         <input type="file" class="cert-file-input" accept=".pem,.der,.crt,.cer" />
                     </div>
+                    <div class="opcua-toolbar">
+                        <span class="cert-label">Trusted servers</span>
+                        <span class="opcua-spacer"></span>
+                        <button type="button" class="red-ui-button red-ui-button-small" id="opcua-ep-servercerts-refresh" title="Refresh"><i class="fa fa-refresh"></i></button>
+                    </div>
+                    <div class="opcua-hint opcua-hint-block">
+                        The client connects only to servers whose certificate is trusted here
+                        or uploaded above. An unknown server is listed as rejected after the
+                        first connection attempt: compare the thumbprint with the one the
+                        server shows, then trust it. The list applies to all endpoints.
+                    </div>
+                    <div id="opcua-ep-servercerts"></div>
+
+                    <div class="opcua-toolbar">
+                        <span class="cert-label">Certificate authorities</span>
+                        <span class="opcua-spacer"></span>
+                        <label class="opcua-unit" for="opcua-ep-ca-trust" title="Accept every server certificate this CA issued"><input type="checkbox" id="opcua-ep-ca-trust" checked /> trust</label>
+                        <button type="button" class="red-ui-button red-ui-button-small" id="opcua-ep-ca-add"><i class="fa fa-plus"></i> CA</button>
+                        <button type="button" class="red-ui-button red-ui-button-small" id="opcua-ep-crl-add"><i class="fa fa-plus"></i> CRL</button>
+                        <button type="button" class="red-ui-button red-ui-button-small" id="opcua-ep-authorities-refresh" title="Refresh"><i class="fa fa-refresh"></i></button>
+                    </div>
+                    <div class="opcua-hint opcua-hint-block">
+                        A trusted CA (a company CA, say) accepts every server certificate it
+                        issued, without trusting each one. OPC UA then needs the CA's
+                        revocation list (CRL); add a new one before the old one's next update.
+                        Without <i>trust</i> the CA only completes certificate chains.
+                    </div>
+                    <div id="opcua-ep-authorities"></div>
+
+                    <div class="opcua-toolbar">
+                        <span class="cert-label">Client certificate</span>
+                        <span class="opcua-spacer"></span>
+                        <button type="button" class="red-ui-button red-ui-button-small" id="opcua-ep-owncert-download" title="Download, to make the server trust it"><i class="fa fa-download"></i></button>
+                        <button type="button" class="red-ui-button red-ui-button-small" id="opcua-ep-owncert-renew" title="New self-signed certificate with the same key and URI">Renew</button>
+                        <button type="button" class="red-ui-button red-ui-button-small" id="opcua-ep-owncert-csr" title="Certificate signing request for a CA">CSR</button>
+                        <button type="button" class="red-ui-button red-ui-button-small" id="opcua-ep-owncert-install" title="Install the certificate the CA signed from the CSR"><i class="fa fa-upload"></i></button>
+                    </div>
+                    <div class="opcua-hint opcua-hint-block">
+                        Used by every endpoint without an uploaded client certificate.
+                        Download it for servers that must trust it, or have a CA sign the
+                        CSR and install the result. Renew it before it expires.
+                    </div>
+                    <div id="opcua-ep-owncert"></div>
                 </div>
             </div>
         </div>
@@ -298,6 +569,26 @@
                     <input type="text" id="node-config-input-applicationName" placeholder="Node-RED OPC UA Client" />
                 </div>
                 <div class="opcua-hint">Empty fields use the default shown in grey.</div>
+                <div class="form-row">
+                    <label for="node-config-input-reverseConnect"><i class="fa fa-exchange"></i> Reverse Connect</label>
+                    <input type="checkbox" id="node-config-input-reverseConnect" style="width:auto; margin:0" />
+                    <span class="opcua-unit">the server connects to Node-RED</span>
+                </div>
+                <div id="opcua-ep-reverse">
+                    <div class="form-row">
+                        <label for="node-config-input-reverseConnectPort"><i class="fa fa-plug"></i> Listen port</label>
+                        <input type="number" class="opcua-num" id="node-config-input-reverseConnectPort" min="1" max="65535" placeholder="4843" />
+                        <span class="opcua-unit">of Node-RED, dialled by the server</span>
+                    </div>
+                    <div class="form-row">
+                        <label for="node-config-input-reverseServerUri"><i class="fa fa-server"></i> Server URI</label>
+                        <input type="text" id="node-config-input-reverseServerUri" placeholder="any server" />
+                    </div>
+                    <div class="opcua-hint">
+                        ApplicationUri of the server, needed when several servers dial the
+                        same port. With security, upload the server certificate.
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -308,9 +599,23 @@
     <h3>Security</h3>
     <p><b>Mode</b> None sends messages unprotected; Sign and Sign and encrypt need a <b>Policy</b>.
     Basic256 and Basic128Rsa15 are deprecated and only meant for old servers.</p>
-    <p>Client certificate and key are optional. Without them node-opcua creates a self-signed
-    certificate, which the server must trust. The optional server certificate pins the
-    certificate the server has to present.</p>
+    <p>Client certificate and key are optional. Without them a self-signed certificate is
+    created, which the server must trust. It is kept in the <code>opcua-client-pki/</code>
+    folder of the Node-RED user directory and shared by all endpoints.</p>
+    <p>The client connects only to a server whose certificate it trusts. An unknown or
+    changed server certificate is rejected and listed under <b>Trusted servers</b>, where
+    <b>Trust</b> accepts it after you compared its thumbprint with the server's. An uploaded
+    server certificate is trusted as well.</p>
+    <p><b>Certificate authorities</b>: a trusted CA accepts every server certificate it
+    issued. OPC UA requires the CA's revocation list (CRL) as well: without it the
+    connection is refused with <code>BadCertificateRevocationUnknown</code>, and a server
+    certificate the CRL lists is refused with <code>BadCertificateRevoked</code>. A CA
+    added without <i>trust</i> only completes certificate chains.</p>
+    <p><b>Client certificate</b>: download it for servers that must trust it, renew it
+    (same key and ApplicationURI, new validity) or replace it by one a CA signed: download
+    the <b>CSR</b>, have the CA sign it, and install the signed certificate. Servers that
+    trust the old certificate by thumbprint must trust the new one. The endpoint warns at
+    deploy when the certificate expires within 30 days.</p>
     <h3>Authentication</h3>
     <p>Choose one method: anonymous, username and password, or a user certificate with its
     private key. Only the chosen method is saved.</p>
@@ -321,6 +626,12 @@
         <dt>Timeout</dt><dd>Limit for each read, write or browse request (default 10000 ms).</dd>
         <dt>Sessions</dt><dd>More than one session spreads stateless requests over several sessions.</dd>
         <dt>Application</dt><dd>Application name the client reports to the server.</dd>
+        <dt>Reverse Connect</dt><dd>The server opens the connection to Node-RED's <b>listen
+        port</b> (OPC UA Reverse Connect), for servers behind a firewall that may connect out
+        but not be reached. Configure the server to dial <code>opc.tcp://&lt;node-red-host&gt;:&lt;port&gt;</code>.
+        Several servers may share a port when each endpoint names its server's
+        <b>Server URI</b> (ApplicationUri). A secured connection needs the server certificate
+        uploaded, as the client cannot ask the server for it.</dd>
     </dl>
     <p>An empty field uses the default. Flows from older versions may still set connect
     tries, reconnect delay or application name on a client node; such a value applies when

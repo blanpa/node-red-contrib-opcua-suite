@@ -7,9 +7,14 @@
  *
  *   1. waits until Node-RED answers on its admin API
  *   2. deploys the suite (full deploy, credentials included)
- *   3. waits for the run the deploy starts and polls
+ *   3. trusts the test server's certificate the way a user does with
+ *      Trust in the endpoint dialog: the secured endpoints' first connect
+ *      is rejected, the certificate shows up as rejected, and the runner
+ *      trusts it (a server certificate that is not rejected on a fresh
+ *      user directory fails the run)
+ *   4. waits for the run the deploy starts and polls
  *      GET /opcua-functest/results until it has finished
- *   4. prints one line per test and a summary
+ *   5. prints one line per test and a summary
  *
  * Environment:
  *   NODE_RED_URL   default http://localhost:1880
@@ -128,6 +133,59 @@ async function checkCoverage() {
   return ok;
 }
 
+/**
+ * Trusts the server certificates the secured endpoints were refused with.
+ * Returns false when none shows up as rejected: on a fresh PKI the test
+ * server's certificate must be rejected, not accepted on its own.
+ */
+async function trustServerCertificates(flow) {
+  // The suite's client nodes connect only when their test runs, so open each
+  // secured endpoint once, as the editor's Browse button does. On a fresh
+  // PKI this attempt is refused and leaves the server certificate rejected.
+  const secured = flow.filter(
+    (n) => n.type === "opcua-endpoint" && n.securityMode !== "None",
+  );
+  for (const ep of secured) {
+    await request("POST", "/opcua-browse-client/browse", {
+      endpointId: ep.id,
+    }).catch(() => null);
+  }
+  const deadline = Date.now() + 60000;
+  let list = null;
+  while (Date.now() < deadline) {
+    const res = await request("GET", "/opcua-endpoint/server-certs");
+    list = res.status === 200 ? res.json : null;
+    if (list && (list.rejected.length || list.trusted.length)) break;
+    await sleep(1000);
+  }
+  if (list && !list.rejected.length && list.trusted.length) {
+    // A rerun of a deployed suite: trusted by the run before.
+    if (process.env.NO_DEPLOY === "1") return true;
+    console.log("  FAILED  server certificate trusted without being asked");
+    return false;
+  }
+  if (!list || !list.rejected.length) {
+    console.log(
+      "  FAILED  " +
+        (list
+          ? "no secured endpoint reached the server"
+          : "the server certificate list could not be read"),
+    );
+    return false;
+  }
+  for (const cert of list.rejected) {
+    const res = await request("POST", "/opcua-endpoint/server-certs/trust", {
+      thumbprint: cert.thumbprint,
+    });
+    const ok = res.status === 200;
+    console.log(
+      `  ${ok ? "TRUSTED" : "FAILED "} server certificate ${cert.applicationUri} (${cert.thumbprint})`,
+    );
+    if (!ok) return false;
+  }
+  return true;
+}
+
 /** The shared editor files every dialog loads must be served. */
 async function checkEditorResources() {
   let ok = true;
@@ -148,6 +206,7 @@ async function main() {
   const settings = await waitForNodeRed();
   console.log(`Node-RED ${settings && settings.version} is up`);
 
+  const flow = JSON.parse(fs.readFileSync(FLOW_FILE, "utf8"));
   const before = await results().catch(() => null);
   const previousRun = before && before.state ? before.state.runId : null;
 
@@ -156,7 +215,6 @@ async function main() {
     if (res.status !== 200) throw new Error(`start failed: HTTP ${res.status}`);
     console.log("Started a new run of the deployed suite");
   } else {
-    const flow = JSON.parse(fs.readFileSync(FLOW_FILE, "utf8"));
     const res = await request("POST", "/flows", flow, {
       "Node-RED-Deployment-Type": "full",
     });
@@ -167,6 +225,8 @@ async function main() {
   }
 
   const coverageOk = (await checkCoverage()) && (await checkEditorResources());
+  console.log("Server certificates:");
+  const trustOk = await trustServerCertificates(flow);
 
   const deadline = Date.now() + RUN_TIMEOUT_MS;
   let lastReported = 0;
@@ -199,7 +259,14 @@ async function main() {
       "Node type coverage or editor resources incomplete (see above).",
     );
   }
-  process.exit(failed.length || st.passed !== st.total || !coverageOk ? 1 : 0);
+  if (!trustOk) {
+    console.log(
+      "The server certificate was not rejected and trusted (see above).",
+    );
+  }
+  process.exit(
+    failed.length || st.passed !== st.total || !coverageOk || !trustOk ? 1 : 0,
+  );
 }
 
 main().catch((e) => {

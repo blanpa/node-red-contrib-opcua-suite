@@ -69,7 +69,10 @@ ports:
 
 ### Volumes
 
-- `./data` — Node-RED user data (flows, credentials)
+- `./data` — Node-RED user data (flows, credentials) and the OPC UA client
+  PKI in `opcua-client-pki/`: the client certificate and the server
+  certificates you trusted. It survives a rebuilt container, so servers keep
+  trusting the client and no `XDG_CONFIG_HOME` workaround is needed.
 
 ### Environment Variables
 
@@ -174,6 +177,13 @@ on the very first start; there, restarting Node-RED clears it permanently:
 ```bash
 docker compose restart node-red
 ```
+
+### `BadCertificateUntrusted` on a secured endpoint
+
+The server's certificate is not trusted yet. Open the endpoint, check the
+certificate under *Security → Trusted servers* and click **Trust**, or upload
+the server certificate in the endpoint. See *Server certificates* in the
+README.
 
 ### `opcua-server` shows as `unhealthy`
 
