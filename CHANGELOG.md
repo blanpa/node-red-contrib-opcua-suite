@@ -57,6 +57,11 @@
 
 ### Changed
 
+- **Node.js 22.13 or newer.** node-opcua 2.187 and later require it; the
+  package still declared Node.js 18. Node-RED 5 needs Node.js 22.9 anyway.
+- **Tests on GitHub.** Every push to `main` and every pull request runs lint,
+  the unit and integration tests on Node.js 22.13 and 24, the Docker function
+  test suite and the editor dialog tests (`.github/workflows/test.yml`).
 - **All edit dialogs share one design.** They load a common stylesheet and
   helper script from `resources/`: short labels that no longer wrap, one
   section style, units next to the field, explanations below it, and colours
@@ -86,6 +91,10 @@
 
 ### Added
 
+- **PubSub receive timeout.** A subscriber with a *Receive timeout* (ms) turns its
+  status red and warns once when no matching message (a KeepAlive counts)
+  arrives in time, and back when data returns. The setting was validated
+  before but never evaluated.
 - **Acknowledge, confirm and refresh alarms** in the event node:
   `msg.action = "acknowledge"`/`"confirm"` with an alarm message from the node
   (or `msg.conditionId` and `msg.eventId`), optional `msg.comment`;

@@ -270,10 +270,15 @@ describe("PubSub round-trip — TEST-01", function () {
   }
 
   describe("UDP-UADP", function () {
+    // Pinned to the loopback interface: with the OS's choice the datagrams go
+    // out on the default NIC, and whether they loop back there depends on the
+    // host (a firewall or a Wi-Fi driver drops them), not on this code.
+    const LOOPBACK = "127.0.0.1";
     it("round-trips fields/types/sequenceNumber (real dgram loopback)", async function () {
       const transport = new UdpTransport({
         port: freshPort(),
         multicastGroup: "239.0.0.1",
+        multicastInterface: LOOPBACK,
       });
       const { msgs } = await roundTrip({
         transport,
@@ -302,6 +307,7 @@ describe("PubSub round-trip — TEST-01", function () {
       const transport = new UdpTransport({
         port: freshPort(),
         multicastGroup: "239.0.0.1",
+        multicastInterface: LOOPBACK,
       });
       const { msgs } = await roundTrip({
         transport,

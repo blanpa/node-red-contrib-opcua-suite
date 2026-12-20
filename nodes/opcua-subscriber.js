@@ -90,6 +90,43 @@ module.exports = function (RED) {
       }
     }
 
+    // ─── 4b. MessageReceiveTimeout (OPC 10000-14, DataSetReader) ───
+    // Optional: when no matching DataSetMessage (a KeepAlive counts) arrives
+    // within the time, the publisher is silent or unreachable. The status
+    // says so, which a Status node can act on; data arriving again clears it.
+    const receiveTimeout =
+      Number(config.messageReceiveTimeout) > 0
+        ? Number(config.messageReceiveTimeout)
+        : 0;
+    let receiveTimer = null;
+    let timedOut = false;
+    function armReceiveTimer() {
+      if (!receiveTimeout) return;
+      clearTimeout(receiveTimer);
+      receiveTimer = setTimeout(onReceiveTimeout, receiveTimeout);
+    }
+    function onReceiveTimeout() {
+      receiveTimer = null;
+      timedOut = true;
+      node.status({
+        fill: "red",
+        shape: "ring",
+        text: `no data for ${receiveTimeout} ms`,
+      });
+      node.warn(
+        `No matching DataSetMessage within ${receiveTimeout} ms ` +
+          "(receive timeout): the publisher is silent or unreachable",
+      );
+    }
+    function dataReceived() {
+      if (timedOut) {
+        timedOut = false;
+        node.status({ fill: "green", shape: "ring", text: "subscribed" });
+        node.log("DataSetMessages are received again");
+      }
+      armReceiveTimer();
+    }
+
     // ─── 5. Initial status (D4-10) ───
     node.status({ fill: "blue", shape: "dot", text: "idle" });
 
@@ -196,6 +233,9 @@ module.exports = function (RED) {
           continue; // dropped from output, but logged — NEVER silently swallowed
         }
 
+        // A valid message from the publisher this reader listens to.
+        dataReceived();
+
         // c. Unwrap fields to raw scalars (D4-09).
         const payload = {};
         const fields = dsm.fields || {};
@@ -258,9 +298,11 @@ module.exports = function (RED) {
     transport.on("message", onMessage);
     isSubscribed = true;
     node.status({ fill: "green", shape: "ring", text: "subscribed" });
+    armReceiveTimer();
 
     // ─── 10. Close handler (D4-07 cleanup ordering) ───
     node.on("close", function (removed, done) {
+      clearTimeout(receiveTimer);
       // removeListener MUST run before releaseTransport so the shared ref-counted
       // transport sheds this node's listener even when a sibling keeps it alive.
       try {

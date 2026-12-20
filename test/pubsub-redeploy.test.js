@@ -335,8 +335,11 @@ describe("PubSub redeploy acceptance — TEST-02", function () {
     ).to.not.equal(null);
 
     const sendSpy = sinon.spy(transport, "send");
-    // Let a couple of ticks fire so we know the interval is alive.
-    await new Promise((r) => setTimeout(r, 60));
+    // Wait for a tick so we know the interval is alive. Polled, not a fixed
+    // sleep: on a busy machine the first 20 ms tick can come late.
+    for (let i = 0; i < 100 && !sendSpy.called; i++) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
     expect(
       sendSpy.called,
       "interval should have emitted at least once",

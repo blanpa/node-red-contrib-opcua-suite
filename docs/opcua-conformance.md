@@ -211,7 +211,8 @@ pubsub-late-join, pubsub-redeploy, and the functional suite.
 | Chunked NetworkMessages | yes | large DataSets are split and reassembled |
 | ConfigurationVersion check | yes | a mismatch is an error |
 | DataSetReader filter (PublisherId, WriterGroupId, DataSetWriterId) | yes | |
-| MessageReceiveTimeout, reader state machine | no | |
+| MessageReceiveTimeout | yes | optional per subscriber: red status "no data" and a warning, cleared by the next message |
+| DataSetReader state machine (PubSubState object) | no | |
 | Discovery messages (DataSetMetaData announcements) | no | |
 | Message security (sign, encrypt), Security Key Service | no | the UADP security header is never set |
 | PubSub configuration model (PublishSubscribe object, configuration file) | no | configured in the node dialogs |

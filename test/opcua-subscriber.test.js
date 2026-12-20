@@ -183,6 +183,85 @@ describe("opcua-subscriber node (Task 1)", function () {
     expect(transport.listenerCount("message")).to.equal(0);
   });
 
+  describe("receive timeout (MessageReceiveTimeout)", function () {
+    let clock;
+    beforeEach(function () {
+      clock = sinon.useFakeTimers();
+    });
+    afterEach(function () {
+      clock.restore();
+    });
+
+    function subscriber(extra) {
+      const transport = createFakeTransport();
+      const conn = createStubConnection("udp", transport);
+      const RED = createRED({ conn1: conn });
+      const ctor = loadSubscriber(RED);
+      const node = {};
+      node.send = sinon.stub();
+      ctor.call(
+        node,
+        Object.assign(
+          { id: "s1", connection: "conn1", writerGroupId: 1 },
+          extra,
+        ),
+      );
+      return { node, transport };
+    }
+    const noData = { fill: "red", text: "no data for 1000 ms" };
+
+    it("turns the status red with one warning when nothing arrives in time", function () {
+      const { node } = subscriber({ messageReceiveTimeout: "1000" });
+      clock.tick(999);
+      expect(node.status.calledWithMatch(noData)).to.equal(false);
+      clock.tick(1);
+      expect(node.status.calledWithMatch(noData)).to.equal(true);
+      expect(node.warn.calledOnce).to.equal(true);
+      expect(node.warn.firstCall.args[0]).to.match(/receive timeout/);
+      clock.tick(5000);
+      expect(node.warn.calledOnce, "one warning per outage").to.equal(true);
+    });
+
+    it("is kept alive by matching messages and recovers when data returns", function () {
+      const { node, transport } = subscriber({ messageReceiveTimeout: 1000 });
+      for (let i = 0; i < 5; i++) {
+        clock.tick(800);
+        transport.emit("message", uadpBuffer(sampleNM()), {});
+      }
+      expect(node.status.calledWithMatch(noData)).to.equal(false);
+      clock.tick(1000);
+      expect(node.status.calledWithMatch(noData)).to.equal(true);
+      node.status.resetHistory();
+      transport.emit("message", uadpBuffer(sampleNM()), {});
+      expect(
+        node.status.calledWithMatch({ fill: "green", text: "subscribed" }),
+      ).to.equal(true);
+      expect(node.log.calledWithMatch(/received again/)).to.equal(true);
+    });
+
+    it("does not count messages the filter skips", function () {
+      const { node, transport } = subscriber({
+        messageReceiveTimeout: 1000,
+        writerGroupId: 2,
+      });
+      clock.tick(600);
+      transport.emit("message", uadpBuffer(sampleNM()), {}); // group 1
+      clock.tick(400);
+      expect(node.status.calledWithMatch(noData)).to.equal(true);
+    });
+
+    it("is off without a value and stops on close", function () {
+      const off = subscriber({});
+      clock.tick(60000);
+      expect(off.node.warn.called).to.equal(false);
+
+      const on = subscriber({ messageReceiveTimeout: 1000 });
+      on.node._events.close[0](false, () => {});
+      clock.tick(5000);
+      expect(on.node.warn.called).to.equal(false);
+    });
+  });
+
   it("UADP message → emits one msg with the exact D4-09 shape (UDP, no topic)", function () {
     const transport = createFakeTransport();
     const conn = createStubConnection("udp", transport);

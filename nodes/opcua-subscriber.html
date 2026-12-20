@@ -28,6 +28,12 @@
                         return !v || /^\d+\.\d+$/.test(v);
                     },
                 },
+                messageReceiveTimeout: {
+                    value: "",
+                    validate: function (v) {
+                        return v === undefined || v === "" || Number(v) > 0;
+                    },
+                },
             },
             inputs: 0,
             outputs: 1,
@@ -64,7 +70,9 @@
                 $("#node-input-publisherId, #node-input-writerGroupId, #node-input-dataSetWriterId").on("input change", updateFilterHint);
                 updateFilterHint();
 
-                if ($("#node-input-expectedConfigVersion").val()) OpcUaEditor.expand("#opcua-sub-checks");
+                if ($("#node-input-expectedConfigVersion").val() || $("#node-input-messageReceiveTimeout").val()) {
+                    OpcUaEditor.expand("#opcua-sub-checks");
+                }
                 OpcUaEditor.sections("#opcua-sub-form");
             },
         });
@@ -125,6 +133,16 @@
                     <input type="text" class="opcua-num" id="node-input-expectedConfigVersion" placeholder="major.minor" />
                 </div>
                 <div class="opcua-hint">If set, a DataSet with another configuration version is dropped and reported as an error.</div>
+                <div class="form-row">
+                    <label for="node-input-messageReceiveTimeout"><i class="fa fa-clock-o"></i> Receive timeout</label>
+                    <input type="number" class="opcua-num" id="node-input-messageReceiveTimeout" min="1" placeholder="off" />
+                    <span class="opcua-unit">ms</span>
+                </div>
+                <div class="opcua-hint">
+                    If set, no matching message (a KeepAlive counts) within this time turns the
+                    status red ("no data") with a warning; a Status node can react to it. Use
+                    a few KeepAlive times of the publisher.
+                </div>
             </div>
         </div>
     </div>
@@ -146,6 +164,10 @@
         the ids of the PubSub connections in this workspace.</dd>
         <dt>Config version</dt><dd>Optional <code>M.m</code>. A matched message
         whose ConfigurationVersion differs raises a visible error and is dropped.</dd>
+        <dt>Receive timeout</dt><dd>Optional, ms (MessageReceiveTimeout of OPC 10000-14).
+        No matching message within this time, a KeepAlive included, turns the status
+        red ("no data for … ms") and logs one warning; the next message turns it
+        back. A Status node can react to the change. Empty: off.</dd>
     </dl>
 
     <h3>Output</h3>

@@ -382,6 +382,8 @@ Per matched DataSetMessage the subscriber emits one `msg`:
 
 A matched DataSetMessage whose ConfigurationVersion differs from the optional `expectedConfigVersion` raises a visible `node.error()` and is dropped — it is never silently swallowed.
 
+With a **receive timeout** (`messageReceiveTimeout`, ms, under *Checks*) a subscriber that gets no matching message within that time — a KeepAlive counts — turns its status red ("no data for … ms") and logs one warning; the next message turns it back. A Status node can react to it. Empty means off.
+
 ### Encoding rules
 
 The **UDP** transport carries **UADP** binary NetworkMessages only — selecting JSON over a UDP connection is rejected at startup. **MQTT** allows either UADP or JSON. **UDP-JSON is not a shipped combination**. JSON is the cloud-friendly, self-describing choice (each message carries its own field names and types, no metadata pre-exchange).
