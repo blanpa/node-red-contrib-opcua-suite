@@ -387,7 +387,7 @@ describe("opcua-server node", function () {
         expect(capturedOpts).to.not.be.null;
         expect(capturedOpts.port).to.equal(4855);
         expect(capturedOpts.port).to.be.a("number");
-        expect(capturedOpts.maxAllowedSessionNumber).to.equal(20);
+        expect(capturedOpts.serverCapabilities.maxSessions).to.equal(20);
         expect(capturedOpts.maxConnectionsPerEndpoint).to.equal(15);
         done();
       });

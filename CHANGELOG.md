@@ -20,6 +20,16 @@
   which was lost with the container. On the first start the client
   certificate and trust lists of that folder are taken over, so servers that
   trust the client keep doing so.
+- **node-opcua 2.179 → 2.196.** Fixes
+  [GHSA-xggf-m53x-jc3f](https://github.com/advisories/GHSA-xggf-m53x-jc3f)
+  (critical): in node-opcua's server, namespace-level role permissions failed
+  open, so anonymous clients could write or call methods they should not
+  reach. Relevant for the embedded `opcua-server` node. The server node now
+  sets its session limit via `serverCapabilities.maxSessions` (the old option
+  is deprecated in node-opcua; the editor setting is unchanged).
+- Dev dependencies: mocha 12, ws 8.23 and transitive updates (cross-spawn,
+  brace-expansion, serialize-javascript, semver, diff); `ip-address`
+  override raised to 10.7.4. `npm audit --omit=dev` reports no findings.
 
 ### Changed
 

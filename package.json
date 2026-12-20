@@ -49,16 +49,16 @@
   "license": "Apache-2.0",
   "dependencies": {
     "mqtt": "^5.15.2",
-    "node-opcua": "^2.179.0"
+    "node-opcua": "^2.196.0"
   },
   "devDependencies": {
     "aedes": "^1.1.1",
     "chai": "^4.5.0",
     "eslint": "^9.39.5",
-    "mocha": "^11.8.0",
+    "mocha": "^12.0.3",
     "prettier": "^3.9.6",
     "sinon": "^22.1.0",
-    "ws": "^8.21.0"
+    "ws": "^8.23.1"
   },
   "engines": {
     "node": ">=18.0.0"
@@ -72,6 +72,6 @@
   },
   "homepage": "https://github.com/blanpa/node-red-contrib-opcua-suite#readme",
   "overrides": {
-    "ip-address": "^10.5.0"
+    "ip-address": "^10.7.4"
   }
 }

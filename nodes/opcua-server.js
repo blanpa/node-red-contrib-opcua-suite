@@ -75,7 +75,7 @@ module.exports = function (RED) {
             applicationUri: `urn:Node-RED:${serverName}`,
             productUri: "urn:Node-RED:OPCUA-Suite",
           },
-          maxAllowedSessionNumber: maxAllowedSessionNumber,
+          serverCapabilities: { maxSessions: maxAllowedSessionNumber },
           maxConnectionsPerEndpoint: maxConnectionsPerEndpoint,
         });
 
