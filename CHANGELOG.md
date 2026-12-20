@@ -1,6 +1,29 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-20)
+
+A security and coverage release. The client verifies server certificates, the
+embedded server gets security modes, users with roles and a list of trusted
+clients, requests survive an overloaded server, and the OPC UA coverage grows
+(history, alarms, deadband filters, company CAs, reverse connect, discovery).
+`docs/opcua-conformance.md` lists what is covered, per part of the standard.
+
+### Upgrading from 0.2.x
+
+- **Node.js 22.13 or newer** (required by node-opcua 2.187 and later).
+- **Secured client endpoints** (Sign, Sign & encrypt): trust the server
+  certificate once under *Trusted servers* in the endpoint, or upload it
+  there. Until then the connection is refused.
+- **Embedded server:** clients that connect with Sign or Sign & encrypt must
+  be trusted once in the server dialog under *Certificates*. Server nodes
+  from 0.2.x keep anonymous write access and warn at deploy; restrict it
+  under *Security → Anonymous access* and add users.
+- A write the server refuses (also one item of `writemultiple`) and an
+  unknown `msg.datatype` are errors now; before, they passed as success or
+  fell back to auto detection (see *Fixed* and *Changed*). Flows that relied
+  on that see them on the catch node.
+- Under overload a request can fail fast with `msg.error.code`
+  `SERVER_BUSY` or `SERVER_SLOW` instead of waiting (see *Fixed*).
 
 ### Security
 
