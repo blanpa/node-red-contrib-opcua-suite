@@ -14,8 +14,66 @@ const {
 } = require("node-opcua");
 const { buildVariant, resolveDataType } = require("../lib/opcua-variant");
 const { withPkiLock } = require("../lib/pki-lock");
+const { permission } = require("../lib/cert-store");
+const {
+  serverPkiFolder,
+  getCertificateManager,
+  ownCertificateFile,
+  ownCertificateInfo,
+  certificateApplicationUri,
+} = require("../lib/opcua-pki");
+const { registerPkiRoutes } = require("../lib/pki-routes");
+const {
+  hashPassword,
+  parseUsers,
+  securitySettings,
+  serverSecurityOptions,
+} = require("../lib/server-security");
 
 module.exports = function (RED) {
+  // ─── Server PKI ───
+  // All server nodes share one PKI in the user directory: the server
+  // certificate and the client certificates trusted or rejected. Without a
+  // user directory (test harnesses) node-opcua's default PKI is used.
+  const userDir = RED.settings && RED.settings.userDir;
+  const pkiFolder = userDir ? serverPkiFolder(userDir) : "";
+  const pki = () =>
+    getCertificateManager(pkiFolder, {
+      role: "server",
+      log: (text) => RED.log && RED.log.info(text),
+    });
+  // A server disposes its certificate manager on shutdown, which takes one
+  // reference; unlike a client it does not take that reference itself.
+  const serverReference = () => {
+    const cm = pki();
+    cm.referenceCounter++;
+    return cm;
+  };
+  if (pkiFolder) {
+    registerPkiRoutes(RED, {
+      base: "/opcua-server",
+      role: "server",
+      folder: pkiFolder,
+      pki,
+      peersPath: "client-certs",
+      ownPath: "server-cert",
+    });
+  }
+  // The dialog turns a new password into a hash here; only the hash is
+  // stored in the node's credentials.
+  if (RED.httpAdmin) {
+    RED.httpAdmin.post(
+      "/opcua-server/hash-password",
+      permission(RED, "flows.write"),
+      (req, res) =>
+        hashPassword((req.body || {}).password).then(
+          (hash) => res.json({ hash }),
+          (error) =>
+            res.status(error.status || 500).json({ error: error.message }),
+        ),
+    );
+  }
+
   function OpcUaServerNode(config) {
     RED.nodes.createNode(this, config);
     const node = this;
@@ -46,6 +104,42 @@ module.exports = function (RED) {
       10,
     );
 
+    // Security modes, anonymous access and users (lib/server-security.js).
+    const security = securitySettings(config);
+    const { users, problems } = parseUsers(
+      node.credentials && node.credentials.users,
+    );
+    for (const problem of problems) {
+      node.warn(`User list: ${problem} (ignored)`);
+    }
+    if (security.anonymousAccess === "readwrite") {
+      node.warn(
+        "Anonymous clients may write values and call methods of this server. " +
+          "Restrict them under Security → Anonymous access and add users.",
+      );
+    }
+    if (pkiFolder) {
+      pki();
+      const own = ownCertificateInfo(pkiFolder, "server");
+      if (own && own.expiresSoon) {
+        node.warn(
+          own.daysLeft < 0
+            ? `The OPC UA server certificate expired on ${own.validTo.slice(0, 10)}: renew it in the server dialog (Security → Server certificate)`
+            : `The OPC UA server certificate expires in ${own.daysLeft} days (${own.validTo.slice(0, 10)}): renew it in the server dialog (Security → Server certificate)`,
+        );
+      }
+    }
+
+    // All server nodes share the server certificate of the PKI, and a server
+    // must present the ApplicationURI in its certificate (strict clients
+    // refuse it otherwise: BadCertificateUriInvalid). The first server
+    // creates the certificate with its own name; later ones, and a renamed
+    // one, keep that URI.
+    const applicationUri = () =>
+      (pkiFolder &&
+        certificateApplicationUri(ownCertificateFile(pkiFolder, "server"))) ||
+      `urn:Node-RED:${serverName}`;
+
     let server = null;
     let namespace = null;
     let addressSpace = null;
@@ -64,28 +158,46 @@ module.exports = function (RED) {
     async function startServer() {
       try {
         if (closing) return;
-        server = new OPCUAServer({
-          port: port,
-          resourcePath: "/UA/NodeRED",
-          buildInfo: {
-            productName: serverName,
-            buildNumber: "1.0.0",
-          },
-          serverInfo: {
-            applicationUri: `urn:Node-RED:${serverName}`,
-            productUri: "urn:Node-RED:OPCUA-Suite",
-          },
-          serverCapabilities: { maxSessions: maxAllowedSessionNumber },
-          maxConnectionsPerEndpoint: maxConnectionsPerEndpoint,
-        });
+        const { options: securityOptions, rolePermissions } =
+          serverSecurityOptions(security, users);
+        const create = () =>
+          new OPCUAServer({
+            ...securityOptions,
+            ...(pkiFolder
+              ? { serverCertificateManager: serverReference() }
+              : {}),
+            port: port,
+            resourcePath: "/UA/NodeRED",
+            buildInfo: {
+              productName: serverName,
+              buildNumber: "1.0.0",
+            },
+            serverInfo: {
+              applicationUri: applicationUri(),
+              productUri: "urn:Node-RED:OPCUA-Suite",
+            },
+            serverCapabilities: { maxSessions: maxAllowedSessionNumber },
+            maxConnectionsPerEndpoint: maxConnectionsPerEndpoint,
+          });
 
-        // Serialised with every other server and client of this package:
-        // see lib/pki-lock.js for the first-start certificate race.
-        await withPkiLock(() => server.initialize());
+        // Serialised with every other server and client of this package
+        // (lib/pki-lock.js: the first-start certificate race). Created
+        // inside the lock too: a server node starting at the same time as
+        // the one that creates the server certificate then sees it, and
+        // takes its ApplicationURI.
+        await withPkiLock(async () => {
+          server = create();
+          await server.initialize();
+        });
 
         // Get namespace
         addressSpace = server.engine.addressSpace;
         namespace = addressSpace.getOwnNamespace();
+        // Who may do what on the nodes the flow adds (all of them: the
+        // namespace default covers nodes added later as well).
+        if (rolePermissions) {
+          namespace.setDefaultRolePermissions(rolePermissions);
+        }
 
         await server.start();
 
@@ -99,7 +211,11 @@ module.exports = function (RED) {
 
         const endpointUrl = server.getEndpointUrl();
         node.status({ fill: "green", shape: "dot", text: `Port ${port}` });
-        node.log(`OPC UA Server started on ${endpointUrl}`);
+        node.log(
+          `OPC UA Server started on ${endpointUrl} ` +
+            `(security: ${security.securityModes.join(", ")}; ` +
+            `anonymous: ${security.anonymousAccess}; users: ${users.size})`,
+        );
 
         // Attach server info to node
         node.server = server;
@@ -637,5 +753,7 @@ module.exports = function (RED) {
     }
   }
 
-  RED.nodes.registerType("opcua-server", OpcUaServerNode);
+  RED.nodes.registerType("opcua-server", OpcUaServerNode, {
+    credentials: { users: { type: "text" } },
+  });
 };

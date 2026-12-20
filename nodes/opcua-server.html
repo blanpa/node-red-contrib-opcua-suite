@@ -18,6 +18,23 @@
             maxAllowedSessionNumber: { value: 10, validate: RED.validators.number() },
             maxConnectionsPerEndpoint: { value: 10, validate: RED.validators.number() },
             allowMsgFunc: { value: false },
+            securityNone: { value: true },
+            securitySign: { value: true },
+            securitySignAndEncrypt: {
+                value: true,
+                validate: function (v) {
+                    // At least one security mode.
+                    var on = function (x) {
+                        return x === undefined || x === true || x === "true";
+                    };
+                    return on(this.securityNone) || on(this.securitySign) || on(v);
+                },
+            },
+            legacyPolicies: { value: false },
+            anonymousAccess: { value: "read" },
+        },
+        credentials: {
+            users: { type: "text" },
         },
         inputs: 1,
         outputs: 1,
@@ -31,6 +48,90 @@
         },
         oneditprepare: function () {
             var node = this;
+
+            // A node from before these settings keeps all modes and full
+            // anonymous access (see lib/server-security.js).
+            ["securityNone", "securitySign", "securitySignAndEncrypt"].forEach(function (k) {
+                if (node[k] === undefined) $("#node-input-" + k).prop("checked", true);
+            });
+            var legacy = node.anonymousAccess === undefined;
+            OpcUaEditor.keepValue("#node-input-anonymousAccess", legacy ? "readwrite" : node.anonymousAccess);
+            function updateAnonymousHint() {
+                $("#opcua-server-anonymous-rw").toggle($("#node-input-anonymousAccess").val() === "readwrite");
+            }
+            $("#node-input-anonymousAccess").on("change", updateAnonymousHint);
+            updateAnonymousHint();
+
+            // --- Users: name, role and a scrypt hash, in the credentials ---
+            var users = [];
+            try {
+                users = JSON.parse($("#node-input-users").val() || "[]") || [];
+            } catch (e) {
+                users = [];
+            }
+            function userRow(u) {
+                var $row = $('<div class="opcua-table-row opcua-user-row">').data("hash", u.hash || "");
+                $('<input type="text" class="opcua-col-grow opcua-user-name" placeholder="user name">')
+                    .val(u.name || "")
+                    .appendTo($row);
+                $('<select class="opcua-user-role" style="width:140px">')
+                    .append('<option value="read">read</option>')
+                    .append('<option value="readwrite">read and write</option>')
+                    .val(u.role === "readwrite" ? "readwrite" : "read")
+                    .appendTo($row);
+                $('<input type="password" class="opcua-col-grow opcua-user-password" autocomplete="new-password">')
+                    .attr("placeholder", u.hash ? "unchanged" : "password")
+                    .appendTo($row);
+                $('<button type="button" class="red-ui-button red-ui-button-small" title="Remove">')
+                    .html('<i class="fa fa-trash"></i>')
+                    .on("click", function () {
+                        $row.remove();
+                    })
+                    .appendTo($row);
+                return $row;
+            }
+            users.forEach(function (u) {
+                $("#opcua-server-users").append(userRow(u));
+            });
+            $("#opcua-server-user-add").on("click", function () {
+                $("#opcua-server-users").append(userRow({ role: "read" }));
+            });
+
+            // --- Server PKI: trusted clients, CAs, server certificate ---
+            var pkiPanel = OpcUaEditor.pkiPanel("#opcua-server-pki", {
+                prefix: "opcua-server",
+                base: "opcua-server",
+                peer: "client",
+                self: "server",
+                peersPath: "client-certs",
+                ownPath: "server-cert",
+                peerHint:
+                    "With Sign or Sign & encrypt the server accepts only clients whose " +
+                    "certificate is trusted here. An unknown client is listed as rejected " +
+                    "after its first attempt: compare the thumbprint with the one the " +
+                    "client shows, then trust it. The list applies to all server nodes.",
+                caHint:
+                    "A trusted CA (a company CA, say) accepts every client certificate it " +
+                    "issued. OPC UA then needs the CA's revocation list (CRL); add a new " +
+                    "one before the old one's next update. Without 'trust' the CA only " +
+                    "completes certificate chains.",
+                ownHint:
+                    "Shared by all server nodes; its ApplicationURI is the servers' URI. " +
+                    "Clients with a trust list must trust it: download it, or have a CA " +
+                    "sign the CSR and install the result. Renew it before it expires.",
+            });
+            function secured() {
+                return $("#node-input-securitySign").is(":checked") || $("#node-input-securitySignAndEncrypt").is(":checked");
+            }
+            function updateModes() {
+                $("#opcua-server-certificates").toggle(secured());
+                $("#opcua-server-policies-row").toggle(secured());
+                if (secured() && !$("#opcua-server-certificates").hasClass("opcua-collapsed")) pkiPanel.load();
+            }
+            $("#node-input-securitySign, #node-input-securitySignAndEncrypt").on("change", updateModes);
+            $("#opcua-server-certificates > .opcua-section-header").on("click", function () {
+                if (secured()) pkiPanel.load();
+            });
             function updateUrl() {
                 var port = $("#node-input-port").val() || "4840";
                 $("#opcua-server-url").text("opc.tcp://<host>:" + port + "/UA/NodeRED");
@@ -40,10 +141,60 @@
             if (Number(node.maxAllowedSessionNumber) !== 10 || Number(node.maxConnectionsPerEndpoint) !== 10) {
                 OpcUaEditor.expand("#opcua-server-limits");
             }
-            if (node.allowMsgFunc === true || node.allowMsgFunc === "true") {
+            var off = function (v) {
+                return v === false || v === "false";
+            };
+            if (
+                node.allowMsgFunc === true ||
+                node.allowMsgFunc === "true" ||
+                legacy ||
+                node.anonymousAccess === "readwrite" ||
+                users.length ||
+                off(node.securityNone) ||
+                off(node.securitySign) ||
+                off(node.securitySignAndEncrypt) ||
+                node.legacyPolicies === true
+            ) {
                 OpcUaEditor.expand("#opcua-server-security");
             }
             OpcUaEditor.sections("#opcua-server-form");
+            updateModes();
+        },
+        oneditsave: function () {
+            // A new password becomes a scrypt hash on the runtime; only the
+            // hash is stored. Synchronous, because oneditsave cannot wait.
+            var users = [];
+            $("#opcua-server-users .opcua-user-row").each(function () {
+                var $row = $(this);
+                var name = $.trim($row.find(".opcua-user-name").val());
+                if (!name) return;
+                var hash = $row.data("hash") || "";
+                var password = $row.find(".opcua-user-password").val();
+                if (password) {
+                    $.ajax({
+                        url: "opcua-server/hash-password",
+                        type: "POST",
+                        async: false,
+                        contentType: "application/json",
+                        data: JSON.stringify({ password: password }),
+                        success: function (r) {
+                            hash = r.hash;
+                        },
+                        error: function (xhr) {
+                            RED.notify(
+                                "Password of " + name + " not saved: " +
+                                    ((xhr.responseJSON && xhr.responseJSON.error) || xhr.statusText || "request failed"),
+                                "error",
+                            );
+                        },
+                    });
+                }
+                if (!hash) {
+                    RED.notify("User " + name + " has no password and cannot log in.", "warning");
+                }
+                users.push({ name: name, role: $row.find(".opcua-user-role").val(), hash: hash });
+            });
+            $("#node-input-users").val(JSON.stringify(users));
         },
     });
 </script>
@@ -89,6 +240,46 @@
                 <span class="opcua-section-title">Security</span>
             </div>
             <div class="opcua-section-body">
+                <div class="form-row">
+                    <label><i class="fa fa-shield"></i> Modes</label>
+                    <span class="opcua-unit"><input type="checkbox" id="node-input-securityNone" /> None</span>
+                    <span class="opcua-unit"><input type="checkbox" id="node-input-securitySign" /> Sign</span>
+                    <span class="opcua-unit"><input type="checkbox" id="node-input-securitySignAndEncrypt" /> Sign &amp; encrypt</span>
+                </div>
+                <div class="opcua-check" id="opcua-server-policies-row">
+                    <input type="checkbox" id="node-input-legacyPolicies" />
+                    <label for="node-input-legacyPolicies">
+                        Also the outdated policies Basic128Rsa15 and Basic256
+                        <span class="opcua-check-hint">Only for old clients that offer nothing newer.</span>
+                    </label>
+                </div>
+                <div class="form-row">
+                    <label for="node-input-anonymousAccess"><i class="fa fa-user-secret"></i> Anonymous</label>
+                    <select id="node-input-anonymousAccess">
+                        <option value="off">no access</option>
+                        <option value="read">read only</option>
+                        <option value="readwrite">read and write</option>
+                    </select>
+                </div>
+                <div class="opcua-note opcua-note-warning" id="opcua-server-anonymous-rw">
+                    Every client, logged in or not, may write values and call methods.
+                    Use <i>read only</i> or <i>no access</i> and add users for those that
+                    may write.
+                </div>
+                <input type="hidden" id="node-input-users" />
+                <div class="opcua-toolbar">
+                    <span class="cert-label">Users</span>
+                    <span class="opcua-spacer"></span>
+                    <button type="button" class="red-ui-button red-ui-button-small" id="opcua-server-user-add"><i class="fa fa-plus"></i> user</button>
+                </div>
+                <div class="opcua-hint opcua-hint-block">
+                    Clients log in with user name and password. <i>read</i> may browse, read
+                    and subscribe (role Observer); <i>read and write</i> may also write values
+                    and call methods (role Operator). Passwords are stored only as a hash.
+                    Writing also needs a variable made writable with <code>setWritable</code>.
+                </div>
+                <div id="opcua-server-users"></div>
+
                 <div class="opcua-check opcua-check-block">
                     <input type="checkbox" id="node-input-allowMsgFunc" />
                     <label for="node-input-allowMsgFunc">
@@ -103,6 +294,16 @@
                     MQTT, ...) could run arbitrary code in the Node-RED process. Enable it only
                     when every path into this node is trusted.
                 </div>
+            </div>
+        </div>
+
+        <div class="opcua-section opcua-collapsed" id="opcua-server-certificates">
+            <div class="opcua-section-header">
+                <i class="fa opcua-chevron"></i>
+                <span class="opcua-section-title">Certificates</span>
+            </div>
+            <div class="opcua-section-body">
+                <div id="opcua-server-pki"></div>
             </div>
         </div>
     </div>
@@ -123,4 +324,21 @@
         <li><code>setWritable</code> — Make variable writable</li>
         <li><code>raiseEvent</code> — Raise event</li>
     </ul>
+    <h3>Security</h3>
+    <p><b>Modes</b>: the endpoints the server offers. <i>None</i> neither signs nor
+    encrypts; <i>Sign</i> and <i>Sign &amp; encrypt</i> use Basic256Sha256,
+    Aes128_Sha256_RsaOaep and Aes256_Sha256_RsaPss.</p>
+    <p><b>Anonymous</b>: what a client without login may do. <i>read only</i> (default
+    for new nodes): browse, read, subscribe. A node created before this setting
+    existed keeps <i>read and write</i> and logs a warning at deploy.</p>
+    <p><b>Users</b>: log in with user name and password. <i>read</i> = role Observer,
+    <i>read and write</i> = role Operator (OPC 10000-3). The roles apply to every node
+    the flow adds (namespace DefaultRolePermissions). A client always has at least the
+    rights of an anonymous one.</p>
+    <p><b>Certificates</b> (with Sign or Sign &amp; encrypt): the server accepts only
+    clients whose certificate is trusted. An unknown client appears as rejected after
+    its first attempt; trust it in the list. Company CAs with their revocation lists
+    are accepted as well. The server certificate and the trust list are kept in
+    <code>opcua-server-pki/</code> in the Node-RED user directory (the <code>/data</code>
+    volume in Docker) and shared by all server nodes.</p>
 </script>

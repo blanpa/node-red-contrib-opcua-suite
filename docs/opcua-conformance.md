@@ -1,14 +1,21 @@
-# OPC UA coverage of the client nodes
+# OPC UA coverage
 
-Which parts of the OPC UA specification (IEC 62541, OPC 10000) the client
-nodes of this package implement, and which they do not.
+Which parts of the OPC UA specification (IEC 62541, OPC 10000) the nodes of
+this package implement, and which they do not: the [client nodes](#client-nodes),
+the [embedded server](#server-node-opcua-server) and the
+[PubSub nodes](#pubsub-nodes-opc-10000-14).
+
+The specification is free to read at
+[reference.opcfoundation.org](https://reference.opcfoundation.org/); the
+profiles, facets and conformance units a product is certified against are
+listed at [profiles.opcfoundation.org](https://profiles.opcfoundation.org/).
 
 **This is not a certification.** Only the OPC Foundation's Compliance Test Tool
 (CTT) and its certification lab can state that a product meets an OPC UA
 profile. The table maps the client facets and conformance units of
 OPC 10000-7 to the implementation and to the test that exercises it, so that a
 certification, or a decision whether the package fits a project, starts from
-facts. The protocol itself (encoding, secure channel, session handshake,
+facts. The server and PubSub tables follow the same scheme. The protocol itself (encoding, secure channel, session handshake,
 crypto) is [node-opcua](https://github.com/node-opcua/node-opcua); the package
 decides which services and options it uses and how it reacts to their
 results.
@@ -21,6 +28,11 @@ security, limits and alarms. Test against the servers of the project.
 
 Legend: **yes** implemented and tested · **partly** see the note · **no** not
 implemented.
+
+# Client nodes
+
+opcua-endpoint, opcua-client, opcua-item, opcua-event, opcua-method,
+opcua-browser, opcua-browse-client.
 
 ## Transport, security, session (Core Client Facet)
 
@@ -116,9 +128,91 @@ implemented.
 | Delete raw, delete at time | yes | `historydelete` | integration-history |
 | Update events, delete events, annotations | no | | |
 
-## Node management, PubSub
+## Node management
 
 | Feature | Status | Notes |
 |---|---|---|
 | AddNodes, DeleteNodes, AddReferences (client) | no | the embedded server node builds its own address space |
-| PubSub (Part 14) | partly | UADP over UDP multicast and MQTT, JSON over MQTT; separate nodes, not a client facet. See README |
+
+# Server node (opcua-server)
+
+The server is node-opcua's `OPCUAServer`: the services (Read, Write, Browse,
+subscriptions, Call, GetEndpoints) and the standard address space (Server
+object, ServerStatus, ServerCapabilities) are node-opcua's. The table lists
+what the node configures and what a flow can do with it. Tests:
+integration-server-security, opcua-server-addmethod, opcua-server-setvalue,
+and the functional suite (two embedded servers).
+
+## Transport and security (Core Server Facet)
+
+| Conformance unit / feature | Status | Notes | Test |
+|---|---|---|---|
+| UA-TCP UA-SC UA-Binary | yes | | functional |
+| Security modes None, Sign, SignAndEncrypt, chosen per node | yes | at least one | integration-server-security |
+| Policies Basic256Sha256, Aes128_Sha256_RsaOaep, Aes256_Sha256_RsaPss | yes | Basic128Rsa15, Basic256 only when enabled | integration-server-security |
+| ECC policies | no | | |
+| Client certificate validation, trust list | yes | unknown client refused, trusted in the dialog | integration-server-security |
+| CA certificates and revocation lists for clients | yes | same PKI code as the client side | integration-company-ca (client side) |
+| Server certificate: self-signed, renewal, CA-signed (CSR) | yes | shared by all server nodes; their ApplicationURI is the certificate's | integration-server-security |
+| Global Discovery Server push management | no | | |
+| HTTPS, WebSockets | no | | |
+| Reverse Connect (server dials the client) | no | | |
+
+## Users and roles (Part 3 role permissions, Part 18)
+
+| Conformance unit / feature | Status | Notes | Test |
+|---|---|---|---|
+| Anonymous token, switchable off | yes | | integration-server-security |
+| UserName token with password | yes | passwords stored as scrypt hash | integration-server-security |
+| X509 user token, IssuedToken | no | not offered | integration-server-security |
+| Well-known roles Observer, Operator | yes | *read* / *read and write* in the dialog | integration-server-security |
+| DefaultRolePermissions of the server namespace | yes | covers nodes added at run time | integration-server-security |
+| Anonymous read only / no access | yes | read only is the default of new nodes | integration-server-security |
+| Engineer, Supervisor, admin roles; RoleSet management by clients | no | | |
+| Per-node role permissions, access restrictions | no | | |
+| Auditing (audit events) | no | | |
+
+## Address space and services
+
+| Feature | Status | Notes | Test |
+|---|---|---|---|
+| Folders, objects, variables of the built-in scalar types | yes | `addFolder`, `addObject`, `addVariable` | functional |
+| Arrays, structures, custom DataTypes and ObjectTypes | no | `addVariable` declares a scalar (no ValueRank or ArrayDimensions) | |
+| Load a nodeset (companion specifications) | no | | |
+| Values from the flow (`setValue`) | yes | | opcua-server-setvalue |
+| Writes by clients (`setWritable`) | partly | the value changes in the server; the flow is not told | integration-server-security |
+| Methods | partly | default answer or `msg.func` (opt-in); a call does not reach the flow | opcua-server-addmethod |
+| Subscriptions (DataChange) | yes | node-opcua | functional |
+| Events (`raiseEvent`, BaseEventType and subtypes) | yes | | functional |
+| Alarms and Conditions | no | | |
+| Historical access (historizing, HistoryRead) | no | | |
+| NodeManagement services for clients | no | | |
+| GetEndpoints, FindServers | yes | node-opcua | functional |
+| RegisterServer at a LDS | no | | |
+| Diagnostics | partly | `getServerInfo`: sessions, subscriptions, state | functional |
+
+# PubSub nodes (OPC 10000-14)
+
+opcua-pubsub-connection, opcua-publisher, opcua-subscriber. Own
+implementation (node-opcua has no PubSub). Tests: uadp-encoder,
+uadp-reassembler, json-encoder, pubsub-config, pubsub-roundtrip,
+pubsub-late-join, pubsub-redeploy, and the functional suite.
+
+| Conformance unit / feature | Status | Notes |
+|---|---|---|
+| UADP NetworkMessage: header, GroupHeader, PayloadHeader, timestamps | yes | |
+| UADP over UDP multicast | yes | interface selectable |
+| UADP and JSON over an MQTT broker | yes | QoS and topic prefix configurable |
+| UDP unicast, raw Ethernet, TSN, AMQP | no | |
+| DataSetMessage keyframes | yes | |
+| KeepAlive messages (cyclic publishing) | yes | |
+| Delta frames, event DataSetMessages | no | |
+| Field encodings Variant, DataValue, RawData | partly | encoder and decoder know all three; the publisher sends Variant |
+| Chunked NetworkMessages | yes | large DataSets are split and reassembled |
+| ConfigurationVersion check | yes | a mismatch is an error |
+| DataSetReader filter (PublisherId, WriterGroupId, DataSetWriterId) | yes | |
+| MessageReceiveTimeout, reader state machine | no | |
+| Discovery messages (DataSetMetaData announcements) | no | |
+| Message security (sign, encrypt), Security Key Service | no | the UADP security header is never set |
+| PubSub configuration model (PublishSubscribe object, configuration file) | no | configured in the node dialogs |
+| OPC UA FX (OPC 10000-80 ff.) | no | builds on PubSub security and a connection manager |

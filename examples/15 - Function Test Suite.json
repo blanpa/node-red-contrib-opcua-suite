@@ -6572,6 +6572,7 @@
     "maxAllowedSessionNumber": 20,
     "maxConnectionsPerEndpoint": 20,
     "allowMsgFunc": false,
+    "anonymousAccess": "readwrite",
     "x": 380,
     "y": 90,
     "wires": [
@@ -10411,6 +10412,7 @@
     "maxAllowedSessionNumber": 10,
     "maxConnectionsPerEndpoint": 10,
     "allowMsgFunc": false,
+    "anonymousAccess": "read",
     "wires": [
       [
         "ft-n01-0561"

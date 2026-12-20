@@ -7,39 +7,15 @@
 const fs = require("fs");
 const OpcUaClientManager = require("../lib/opcua-client-manager");
 const PooledClientManager = require("../lib/opcua-pool");
-const {
-  registerCertRoutes,
-  getCertsDir,
-  permission,
-} = require("../lib/cert-store");
+const { registerCertRoutes, getCertsDir } = require("../lib/cert-store");
 const { isValidEndpointUrl } = require("../lib/opcua-utils");
 const { reversePort } = require("../lib/reverse-connect");
 const {
   clientPkiFolder,
-  getClientCertificateManager,
-  listServerCertificates,
-  trustServerCertificate,
-  rejectServerCertificate,
-  listAuthorities,
-  addAuthority,
-  addRevocationList,
-  removeAuthority,
+  getCertificateManager,
   ownCertificateInfo,
-  renewOwnCertificate,
-  createOwnCertificateRequest,
-  installOwnCertificate,
-} = require("../lib/client-pki");
-
-/** An uploaded file: base64 of its bytes (PEM or DER) in body.data. */
-function uploaded(body) {
-  const data = body && body.data;
-  if (typeof data !== "string" || !data) {
-    const error = new Error("No file (body.data, base64) in the request");
-    error.status = 400;
-    throw error;
-  }
-  return Buffer.from(data, "base64");
-}
+} = require("../lib/opcua-pki");
+const { registerPkiRoutes } = require("../lib/pki-routes");
 
 /**
  * Returns the first value that is set, as a number. An empty string, null,
@@ -67,109 +43,19 @@ module.exports = function (RED) {
   const userDir = RED.settings && RED.settings.userDir;
   const pkiFolder = userDir ? clientPkiFolder(userDir) : "";
   const pki = () =>
-    getClientCertificateManager(pkiFolder, {
+    getCertificateManager(pkiFolder, {
       log: (text) => RED.log && RED.log.info(text),
     });
 
-  if (pkiFolder && RED.httpAdmin) {
-    const needsRead = permission(RED, "flows.read");
-    const needsWrite = permission(RED, "flows.write");
-    const reply = (res, work) =>
-      work.then(
-        (body) => res.json(body),
-        (error) =>
-          res.status(error.status || 500).json({ error: error.message }),
-      );
-
-    // Trusted and rejected server certificates. A server whose certificate
-    // the client does not trust yet shows up under "rejected" after the
-    // first connection attempt.
-    RED.httpAdmin.get("/opcua-endpoint/server-certs", needsRead, (req, res) =>
-      reply(res, listServerCertificates(pki())),
-    );
-    RED.httpAdmin.post(
-      "/opcua-endpoint/server-certs/trust",
-      needsWrite,
-      (req, res) =>
-        reply(res, trustServerCertificate(pki(), (req.body || {}).thumbprint)),
-    );
-    RED.httpAdmin.post(
-      "/opcua-endpoint/server-certs/reject",
-      needsWrite,
-      (req, res) =>
-        reply(res, rejectServerCertificate(pki(), (req.body || {}).thumbprint)),
-    );
-
-    // Certificate authorities (company CAs) and their revocation lists.
-    const body = (req) => req.body || {};
-    RED.httpAdmin.get("/opcua-endpoint/authorities", needsRead, (req, res) =>
-      reply(res, listAuthorities(pki())),
-    );
-    RED.httpAdmin.post("/opcua-endpoint/authorities", needsWrite, (req, res) =>
-      reply(
-        res,
-        Promise.resolve().then(() =>
-          addAuthority(pki(), uploaded(body(req)), {
-            trust: body(req).trust !== false,
-          }),
-        ),
-      ),
-    );
-    RED.httpAdmin.post(
-      "/opcua-endpoint/authorities/crl",
-      needsWrite,
-      (req, res) =>
-        reply(
-          res,
-          Promise.resolve().then(() =>
-            addRevocationList(pki(), uploaded(body(req))),
-          ),
-        ),
-    );
-    RED.httpAdmin.post(
-      "/opcua-endpoint/authorities/remove",
-      needsWrite,
-      (req, res) => reply(res, removeAuthority(pki(), body(req).thumbprint)),
-    );
-
-    // The client's own certificate: show and download it (servers with a
-    // trust list need it), renew it, or replace it by one a CA signed.
-    RED.httpAdmin.get("/opcua-endpoint/client-cert", needsRead, (req, res) =>
-      reply(
-        res,
-        Promise.resolve().then(() => {
-          pki();
-          return ownCertificateInfo(pkiFolder) || {};
-        }),
-      ),
-    );
-    RED.httpAdmin.post(
-      "/opcua-endpoint/client-cert/renew",
-      needsWrite,
-      (req, res) =>
-        reply(
-          res,
-          renewOwnCertificate(pki(), {
-            validityDays: body(req).validityDays,
-          }),
-        ),
-    );
-    RED.httpAdmin.post(
-      "/opcua-endpoint/client-cert/csr",
-      needsWrite,
-      (req, res) => reply(res, createOwnCertificateRequest(pki())),
-    );
-    RED.httpAdmin.post(
-      "/opcua-endpoint/client-cert/install",
-      needsWrite,
-      (req, res) =>
-        reply(
-          res,
-          Promise.resolve().then(() =>
-            installOwnCertificate(pki(), uploaded(body(req))),
-          ),
-        ),
-    );
+  if (pkiFolder) {
+    registerPkiRoutes(RED, {
+      base: "/opcua-endpoint",
+      role: "client",
+      folder: pkiFolder,
+      pki,
+      peersPath: "server-certs",
+      ownPath: "client-cert",
+    });
   }
 
   function OpcUaEndpointNode(config) {

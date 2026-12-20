@@ -1667,6 +1667,8 @@ test("nodes", "BC02", "opcua-browse-client subscribe and unsubscribe", (c) => {
     maxAllowedSessionNumber: 20,
     maxConnectionsPerEndpoint: 20,
     allowMsgFunc: false,
+    // The tests write and call methods without logging in.
+    anonymousAccess: "readwrite",
     x: 380,
     y: 90,
     wires: [["ft-srv-out"]],
@@ -2590,6 +2592,9 @@ test("overview", "N01", "every node type of the package in one chain", (c) => {
     maxAllowedSessionNumber: 10,
     maxConnectionsPerEndpoint: 10,
     allowMsgFunc: false,
+    // The default for new nodes: anonymous clients only read and
+    // subscribe, which is all this tab does.
+    anonymousAccess: "read",
   });
   c.fn(
     "s6",

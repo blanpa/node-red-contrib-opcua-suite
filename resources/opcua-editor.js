@@ -180,6 +180,423 @@
     }, 1000);
   };
 
+  // --- PKI panel (endpoint and server dialogs) ------------------------------
+
+  /**
+   * Builds the certificate management of a PKI into `container`: the
+   * certificates of the other side (trust / remove trust), certificate
+   * authorities with their revocation lists, and the own certificate
+   * (download, renew, CSR, install). The routes are those of
+   * lib/pki-routes.js under opts.base.
+   *
+   * opts: prefix (element ids), base ("opcua-endpoint"), peer ("server" or
+   * "client"), self ("client" or "server"), peersPath, ownPath, and the
+   * hint texts peerHint, caHint, ownHint.
+   * Returns { load(), reloadPeers() }; load() fetches everything once.
+   */
+  E.pkiPanel = function (container, opts) {
+    var id = function (name) {
+      return opts.prefix + "-" + name;
+    };
+    var peersId = id(opts.peer + "certs");
+    var Self = opts.self.charAt(0).toUpperCase() + opts.self.slice(1);
+    var Peer = opts.peer.charAt(0).toUpperCase() + opts.peer.slice(1);
+    var route = function (path) {
+      return opts.base + path;
+    };
+    var button = function (name, html, title) {
+      return $(
+        '<button type="button" class="red-ui-button red-ui-button-small">',
+      )
+        .attr("id", id(name))
+        .attr("title", title || null)
+        .html(html);
+    };
+    var toolbar = function (label, buttons) {
+      var $bar = $('<div class="opcua-toolbar">');
+      $('<span class="cert-label">').text(label).appendTo($bar);
+      $('<span class="opcua-spacer">').appendTo($bar);
+      buttons.forEach(function (b) {
+        $bar.append(b);
+      });
+      return $bar;
+    };
+    var hint = function (text) {
+      return $('<div class="opcua-hint opcua-hint-block">').text(text);
+    };
+
+    var $c = $(container).empty();
+    $c.append(
+      toolbar("Trusted " + opts.peer + "s", [
+        button(
+          opts.peer + "certs-refresh",
+          '<i class="fa fa-refresh"></i>',
+          "Refresh",
+        ),
+      ]),
+      hint(opts.peerHint),
+      $("<div>").attr("id", peersId),
+      toolbar("Certificate authorities", [
+        $('<label class="opcua-unit">')
+          .attr({
+            for: id("ca-trust"),
+            title: "Accept every " + opts.peer + " certificate this CA issued",
+          })
+          .append(
+            $('<input type="checkbox" checked>').attr("id", id("ca-trust")),
+            " trust",
+          ),
+        button("ca-add", '<i class="fa fa-plus"></i> CA'),
+        button("crl-add", '<i class="fa fa-plus"></i> CRL'),
+        button(
+          "authorities-refresh",
+          '<i class="fa fa-refresh"></i>',
+          "Refresh",
+        ),
+      ]),
+      hint(opts.caHint),
+      $("<div>").attr("id", id("authorities")),
+      toolbar(Self + " certificate", [
+        button(
+          "owncert-download",
+          '<i class="fa fa-download"></i>',
+          "Download, for the " + opts.peer + "s that must trust it",
+        ),
+        button(
+          "owncert-renew",
+          "Renew",
+          "New self-signed certificate with the same key and URI",
+        ),
+        button("owncert-csr", "CSR", "Certificate signing request for a CA"),
+        button(
+          "owncert-install",
+          '<i class="fa fa-upload"></i>',
+          "Install the certificate the CA signed from the CSR",
+        ),
+      ]),
+      hint(opts.ownHint),
+      $("<div>").attr("id", id("owncert")),
+    );
+
+    function failed(xhr) {
+      return (
+        (xhr && xhr.responseJSON && xhr.responseJSON.error) ||
+        (xhr && xhr.statusText) ||
+        "Request failed"
+      );
+    }
+    function certName(c) {
+      var cn = /CN=([^,]+)/.exec(c.subject || "");
+      return cn ? cn[1] : c.applicationUri || c.file;
+    }
+    function thumb(c) {
+      return $('<div class="opcua-cert-meta opcua-cert-thumb">').text(
+        "SHA-1 " + c.thumbprint.toUpperCase().match(/../g).join(":"),
+      );
+    }
+    function rowButton(text, onClick) {
+      return $(
+        '<button type="button" class="red-ui-button red-ui-button-small opcua-col-btn">',
+      )
+        .text(text)
+        .on("click", function () {
+          var $btn = $(this).prop("disabled", true);
+          onClick().then(null, function (err) {
+            $btn.prop("disabled", false);
+            RED.notify(err.message, "error");
+          });
+        });
+    }
+    function upload(path, extra) {
+      return E.pickFile(".pem,.der,.crt,.cer,.crl").then(function (file) {
+        return E.post(route(path), $.extend({ data: file.data }, extra || {}));
+      });
+    }
+
+    // Certificates of the other side
+    function peerRow(c, trusted) {
+      var $row = $('<div class="opcua-table-row">');
+      var $text = $('<div class="opcua-col-grow">').appendTo($row);
+      $('<div class="opcua-cert-name">')
+        .append(
+          $('<i class="fa">').addClass(
+            trusted
+              ? "fa-check-circle opcua-cert-trusted"
+              : "fa-ban opcua-cert-rejected",
+          ),
+        )
+        .append(
+          document.createTextNode(
+            " " + certName(c) + (trusted ? "" : " (rejected)"),
+          ),
+        )
+        .appendTo($text);
+      $('<div class="opcua-cert-meta">')
+        .text(
+          (c.applicationUri ? c.applicationUri + " · " : "") +
+            "valid until " +
+            String(c.validTo).slice(0, 10),
+        )
+        .appendTo($text);
+      thumb(c).appendTo($text);
+      rowButton(trusted ? "Remove trust" : "Trust", function () {
+        return E.post(
+          route("/" + opts.peersPath + "/" + (trusted ? "reject" : "trust")),
+          {
+            thumbprint: c.thumbprint,
+          },
+        ).then(reloadPeers);
+      }).appendTo($row);
+      return $row;
+    }
+    function reloadPeers() {
+      var $list = $("#" + peersId);
+      return $.getJSON(route("/" + opts.peersPath)).then(
+        function (data) {
+          $list.empty();
+          (data.rejected || []).forEach(function (c) {
+            $list.append(peerRow(c, false));
+          });
+          (data.trusted || []).forEach(function (c) {
+            $list.append(peerRow(c, true));
+          });
+          if (!$list.children().length) {
+            $('<div class="opcua-empty">')
+              .text(
+                "No " +
+                  opts.peer +
+                  " certificate yet. Deploy and connect once, then refresh.",
+              )
+              .appendTo($list);
+          }
+        },
+        function (xhr) {
+          $list
+            .empty()
+            .append(
+              $('<div class="opcua-empty">').text(
+                "Cannot list " + opts.peer + " certificates: " + failed(xhr),
+              ),
+            );
+        },
+      );
+    }
+
+    // Certificate authorities
+    function authorityRow(c) {
+      var $row = $('<div class="opcua-table-row">');
+      var $text = $('<div class="opcua-col-grow">').appendTo($row);
+      var ok = c.crl && !c.crlExpired;
+      $('<div class="opcua-cert-name">')
+        .append(
+          $('<i class="fa">').addClass(
+            ok
+              ? "fa-check-circle opcua-cert-trusted"
+              : "fa-exclamation-triangle opcua-cert-rejected",
+          ),
+        )
+        .append(
+          document.createTextNode(
+            " " + certName(c) + (c.trusted ? "" : " (chain only)"),
+          ),
+        )
+        .appendTo($text);
+      var crl = !c.crl
+        ? "No revocation list: " +
+          opts.peer +
+          "s it issued are refused (BadCertificateRevocationUnknown). Add its CRL."
+        : "CRL of " +
+          c.crl.thisUpdate.slice(0, 10) +
+          (c.crl.nextUpdate
+            ? ", next update " + c.crl.nextUpdate.slice(0, 10)
+            : "") +
+          ", " +
+          c.crl.revoked +
+          " revoked" +
+          (c.crlExpired ? " (outdated: add the current CRL)" : "");
+      $('<div class="opcua-cert-meta">').text(crl).appendTo($text);
+      $('<div class="opcua-cert-meta">')
+        .text("valid until " + String(c.validTo).slice(0, 10))
+        .appendTo($text);
+      thumb(c).appendTo($text);
+      rowButton("Remove", function () {
+        return E.post(route("/authorities/remove"), {
+          thumbprint: c.thumbprint,
+        }).then(reloadAuthorities);
+      }).appendTo($row);
+      return $row;
+    }
+    function reloadAuthorities() {
+      var $list = $("#" + id("authorities"));
+      return $.getJSON(route("/authorities")).then(
+        function (list) {
+          $list.empty();
+          list.forEach(function (c) {
+            $list.append(authorityRow(c));
+          });
+          if (!list.length) {
+            $('<div class="opcua-empty">')
+              .text("No certificate authority.")
+              .appendTo($list);
+          }
+        },
+        function (xhr) {
+          $list
+            .empty()
+            .append(
+              $('<div class="opcua-empty">').text(
+                "Cannot list certificate authorities: " + failed(xhr),
+              ),
+            );
+        },
+      );
+    }
+    $("#" + id("ca-add")).on("click", function () {
+      upload("/authorities", {
+        trust: $("#" + id("ca-trust")).is(":checked"),
+      }).then(
+        function () {
+          reloadAuthorities();
+          reloadPeers();
+        },
+        function (err) {
+          RED.notify(err.message, "error");
+        },
+      );
+    });
+    $("#" + id("crl-add")).on("click", function () {
+      upload("/authorities/crl").then(reloadAuthorities, function (err) {
+        RED.notify(err.message, "error");
+      });
+    });
+
+    // Own certificate
+    var ownCert = null;
+    function showOwnCert(c) {
+      ownCert = c && c.thumbprint ? c : null;
+      var $box = $("#" + id("owncert")).empty();
+      if (!ownCert) {
+        $('<div class="opcua-empty">')
+          .text(
+            opts.self === "client"
+              ? "Created at the first secured connection."
+              : "Created when the server starts.",
+          )
+          .appendTo($box);
+        return;
+      }
+      var $row = $('<div class="opcua-table-row">').appendTo($box);
+      var $text = $('<div class="opcua-col-grow">').appendTo($row);
+      $('<div class="opcua-cert-name">')
+        .append(
+          $('<i class="fa">').addClass(
+            c.expiresSoon
+              ? "fa-exclamation-triangle opcua-cert-rejected"
+              : "fa-id-card-o",
+          ),
+        )
+        .append(document.createTextNode(" " + certName(c)))
+        .appendTo($text);
+      $('<div class="opcua-cert-meta">').text(c.applicationUri).appendTo($text);
+      $('<div class="opcua-cert-meta">')
+        .text(
+          (c.selfSigned
+            ? "self-signed"
+            : "issued by " +
+              (/CN=([^,]+)/.exec(c.issuer || "") || [0, c.issuer])[1]) +
+            " · valid until " +
+            c.validTo.slice(0, 10) +
+            (c.daysLeft < 0 ? " (expired)" : " (" + c.daysLeft + " days)"),
+        )
+        .appendTo($text);
+      thumb(c).appendTo($text);
+    }
+    function reloadOwnCert() {
+      return $.getJSON(route("/" + opts.ownPath)).then(
+        showOwnCert,
+        function (xhr) {
+          $("#" + id("owncert"))
+            .empty()
+            .append(
+              $('<div class="opcua-empty">').text(
+                "Cannot read the " + opts.self + " certificate: " + failed(xhr),
+              ),
+            );
+        },
+      );
+    }
+    var applies =
+      opts.self === "client"
+        ? "connections use it after the next deploy"
+        : "the server uses it after the next deploy";
+    $("#" + id("owncert-download")).on("click", function () {
+      if (ownCert)
+        E.download("node-red-opcua-" + opts.self + ".pem", ownCert.pem);
+    });
+    $("#" + id("owncert-renew")).on("click", function () {
+      var $btn = $(this).prop("disabled", true);
+      E.post(route("/" + opts.ownPath + "/renew"), {}).then(
+        function (c) {
+          $btn.prop("disabled", false);
+          showOwnCert(c);
+          RED.notify(
+            "New " +
+              opts.self +
+              " certificate created. " +
+              Peer +
+              "s that trusted the old one must trust this one; " +
+              applies +
+              ".",
+            "warning",
+          );
+        },
+        function (err) {
+          $btn.prop("disabled", false);
+          RED.notify(err.message, "error");
+        },
+      );
+    });
+    $("#" + id("owncert-csr")).on("click", function () {
+      E.post(route("/" + opts.ownPath + "/csr"), {}).then(
+        function (r) {
+          E.download("node-red-opcua-" + opts.self + ".csr", r.csr);
+        },
+        function (err) {
+          RED.notify(err.message, "error");
+        },
+      );
+    });
+    $("#" + id("owncert-install")).on("click", function () {
+      upload("/" + opts.ownPath + "/install").then(
+        function (c) {
+          showOwnCert(c);
+          RED.notify(
+            "Signed " + opts.self + " certificate installed; " + applies + ".",
+            "success",
+          );
+        },
+        function (err) {
+          RED.notify(err.message, "error");
+        },
+      );
+    });
+
+    $("#" + id(opts.peer + "certs-refresh")).on("click", reloadPeers);
+    $("#" + id("authorities-refresh")).on("click", reloadAuthorities);
+
+    var loaded = false;
+    return {
+      load: function () {
+        if (loaded) return;
+        loaded = true;
+        reloadPeers();
+        reloadAuthorities();
+        reloadOwnCert();
+      },
+      reloadPeers: reloadPeers,
+    };
+  };
+
   /** All opcua-endpoint config nodes as [{ id, label }]. */
   E.endpoints = function () {
     var list = [];

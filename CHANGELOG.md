@@ -30,6 +30,30 @@
 - Dev dependencies: mocha 12, ws 8.23 and transitive updates (cross-spawn,
   brace-expansion, serialize-javascript, semver, diff); `ip-address`
   override raised to 10.7.4. `npm audit --omit=dev` reports no findings.
+- **Embedded server: security modes, users and roles.** The server node
+  offers the modes chosen under *Security* (None, Sign, Sign & encrypt; the
+  outdated Basic128Rsa15/Basic256 only on request), anonymous access *no
+  access*, *read only* or *read and write*, and users with the role *read*
+  (Observer) or *read and write* (Operator). The roles are enforced on every
+  node the flow adds through the namespace's DefaultRolePermissions.
+  Passwords are stored only as a scrypt hash. **New server nodes let
+  anonymous clients only read.** A server node from before keeps anonymous
+  write access and logs a warning at deploy until it is restricted. X509 user
+  tokens are no longer offered (they needed a user PKI nobody could manage).
+- **Embedded server: trusted client certificates.** node-opcua 2.196 no
+  longer accepts unknown client certificates; there was no way to trust one
+  except moving files. The server PKI now lives in
+  `<userDir>/opcua-server-pki` (the `/data` volume in Docker) and is managed
+  in the server dialog (*Certificates*): trusted and rejected clients,
+  company CAs with revocation lists, and the server certificate (renew, CSR,
+  install). On the first start the server certificate and trust lists of
+  node-opcua's default PKI are taken over, so clients that trust the server
+  keep doing so. **Action needed after the update:** clients that connect
+  with Sign or Sign & encrypt and were not trusted before must be trusted
+  once in the server dialog; review the trusted clients, since node-opcua up
+  to 2.179 trusted every client automatically. All server nodes present the
+  ApplicationURI of the shared server certificate, so strict clients no
+  longer refuse a second server node (BadCertificateUriInvalid).
 
 ### Changed
 

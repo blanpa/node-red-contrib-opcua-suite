@@ -81,8 +81,7 @@
                         $("#node-config-input-securityPolicy").val("Basic256Sha256");
                     }
                     updatePolicyHint();
-                    if (!none && !serverCertsLoaded) loadServerCerts();
-                    if (!none) loadPki();
+                    if (!none) pkiPanel.load();
                 }
                 function updatePolicyHint() {
                     var p = $("#node-config-input-securityPolicy").val();
@@ -90,204 +89,29 @@
                     var none = $("#node-config-input-securityMode").val() === "None";
                     $("#opcua-ep-deprecated").toggle(deprecated && !none);
                 }
-                // --- Server certificates (shared client PKI) ---
-                var serverCertsLoaded = false;
-                function certName(c) {
-                    var cn = /CN=([^,]+)/.exec(c.subject || "");
-                    return cn ? cn[1] : c.applicationUri || c.file;
-                }
-                function certRow(c, trusted) {
-                    var $row = $('<div class="opcua-table-row">');
-                    var $text = $('<div class="opcua-col-grow">').appendTo($row);
-                    $('<div class="opcua-cert-name">')
-                        .append($('<i class="fa">').addClass(trusted ? "fa-check-circle opcua-cert-trusted" : "fa-ban opcua-cert-rejected"))
-                        .append(document.createTextNode(" " + certName(c) + (trusted ? "" : " (rejected)")))
-                        .appendTo($text);
-                    $('<div class="opcua-cert-meta">')
-                        .text((c.applicationUri ? c.applicationUri + " · " : "") + "valid until " + String(c.validTo).slice(0, 10))
-                        .appendTo($text);
-                    $('<div class="opcua-cert-meta opcua-cert-thumb">')
-                        .text("SHA-1 " + c.thumbprint.toUpperCase().match(/../g).join(":"))
-                        .appendTo($text);
-                    $('<button type="button" class="red-ui-button red-ui-button-small opcua-col-btn">')
-                        .text(trusted ? "Remove trust" : "Trust")
-                        .on("click", function () {
-                            var $btn = $(this).prop("disabled", true);
-                            OpcUaEditor.post(CERT_ROUTE_PREFIX + "/server-certs/" + (trusted ? "reject" : "trust"), {
-                                thumbprint: c.thumbprint,
-                            }).then(loadServerCerts, function (err) {
-                                $btn.prop("disabled", false);
-                                RED.notify(err.message, "error");
-                            });
-                        })
-                        .appendTo($row);
-                    return $row;
-                }
-                function loadServerCerts() {
-                    serverCertsLoaded = true;
-                    var $list = $("#opcua-ep-servercerts");
-                    $.getJSON(CERT_ROUTE_PREFIX + "/server-certs").then(
-                        function (data) {
-                            $list.empty();
-                            (data.rejected || []).forEach(function (c) { $list.append(certRow(c, false)); });
-                            (data.trusted || []).forEach(function (c) { $list.append(certRow(c, true)); });
-                            if (!$list.children().length) {
-                                $('<div class="opcua-empty">').text("No server certificate yet. Deploy and connect once, then refresh.").appendTo($list);
-                            }
-                        },
-                        function (xhr) {
-                            var msg = (xhr.responseJSON && xhr.responseJSON.error) || xhr.statusText || "Request failed";
-                            $list.empty().append($('<div class="opcua-empty">').text("Cannot list server certificates: " + msg));
-                        },
-                    );
-                }
-                $("#opcua-ep-servercerts-refresh").on("click", loadServerCerts);
-
-                function failed(xhr) {
-                    return (xhr && xhr.responseJSON && xhr.responseJSON.error) || (xhr && xhr.statusText) || "Request failed";
-                }
-
-                // --- Certificate authorities (shared client PKI) ---
-                function authorityRow(c) {
-                    var $row = $('<div class="opcua-table-row">');
-                    var $text = $('<div class="opcua-col-grow">').appendTo($row);
-                    var ok = c.crl && !c.crlExpired;
-                    $('<div class="opcua-cert-name">')
-                        .append($('<i class="fa">').addClass(ok ? "fa-check-circle opcua-cert-trusted" : "fa-exclamation-triangle opcua-cert-rejected"))
-                        .append(document.createTextNode(" " + certName(c) + (c.trusted ? "" : " (chain only)")))
-                        .appendTo($text);
-                    var crl = !c.crl
-                        ? "No revocation list: servers it issued are refused (BadCertificateRevocationUnknown). Add its CRL."
-                        : "CRL of " + c.crl.thisUpdate.slice(0, 10) +
-                          (c.crl.nextUpdate ? ", next update " + c.crl.nextUpdate.slice(0, 10) : "") +
-                          ", " + c.crl.revoked + " revoked" +
-                          (c.crlExpired ? " (outdated: add the current CRL)" : "");
-                    $('<div class="opcua-cert-meta">').text(crl).appendTo($text);
-                    $('<div class="opcua-cert-meta">').text("valid until " + String(c.validTo).slice(0, 10)).appendTo($text);
-                    $('<div class="opcua-cert-meta opcua-cert-thumb">')
-                        .text("SHA-1 " + c.thumbprint.toUpperCase().match(/../g).join(":"))
-                        .appendTo($text);
-                    $('<button type="button" class="red-ui-button red-ui-button-small opcua-col-btn">')
-                        .text("Remove")
-                        .on("click", function () {
-                            var $btn = $(this).prop("disabled", true);
-                            OpcUaEditor.post(CERT_ROUTE_PREFIX + "/authorities/remove", { thumbprint: c.thumbprint }).then(
-                                loadAuthorities,
-                                function (err) {
-                                    $btn.prop("disabled", false);
-                                    RED.notify(err.message, "error");
-                                },
-                            );
-                        })
-                        .appendTo($row);
-                    return $row;
-                }
-                function loadAuthorities() {
-                    var $list = $("#opcua-ep-authorities");
-                    $.getJSON(CERT_ROUTE_PREFIX + "/authorities").then(
-                        function (list) {
-                            $list.empty();
-                            list.forEach(function (c) { $list.append(authorityRow(c)); });
-                            if (!list.length) {
-                                $('<div class="opcua-empty">').text("No certificate authority.").appendTo($list);
-                            }
-                        },
-                        function (xhr) {
-                            $list.empty().append($('<div class="opcua-empty">').text("Cannot list certificate authorities: " + failed(xhr)));
-                        },
-                    );
-                }
-                function upload(route, extra, done) {
-                    return OpcUaEditor.pickFile(".pem,.der,.crt,.cer,.crl").then(function (file) {
-                        return OpcUaEditor.post(CERT_ROUTE_PREFIX + route, $.extend({ data: file.data }, extra || {}));
-                    }).then(done, function (err) {
-                        RED.notify(err.message, "error");
-                    });
-                }
-                $("#opcua-ep-ca-add").on("click", function () {
-                    upload("/authorities", { trust: $("#opcua-ep-ca-trust").is(":checked") }, function () {
-                        loadAuthorities();
-                        loadServerCerts();
-                    });
+                // --- Client PKI: trusted servers, CAs, client certificate ---
+                var pkiPanel = OpcUaEditor.pkiPanel("#opcua-ep-pki", {
+                    prefix: "opcua-ep",
+                    base: CERT_ROUTE_PREFIX,
+                    peer: "server",
+                    self: "client",
+                    peersPath: "server-certs",
+                    ownPath: "client-cert",
+                    peerHint:
+                        "The client connects only to servers whose certificate is trusted here " +
+                        "or uploaded above. An unknown server is listed as rejected after the " +
+                        "first connection attempt: compare the thumbprint with the one the " +
+                        "server shows, then trust it. The list applies to all endpoints.",
+                    caHint:
+                        "A trusted CA (a company CA, say) accepts every server certificate it " +
+                        "issued, without trusting each one. OPC UA then needs the CA's " +
+                        "revocation list (CRL); add a new one before the old one's next update. " +
+                        "Without 'trust' the CA only completes certificate chains.",
+                    ownHint:
+                        "Used by every endpoint without an uploaded client certificate. " +
+                        "Download it for servers that must trust it, or have a CA sign the " +
+                        "CSR and install the result. Renew it before it expires.",
                 });
-                $("#opcua-ep-crl-add").on("click", function () {
-                    upload("/authorities/crl", null, loadAuthorities);
-                });
-                $("#opcua-ep-authorities-refresh").on("click", loadAuthorities);
-
-                // --- The client's own certificate ---
-                var ownCert = null;
-                function showOwnCert(c) {
-                    ownCert = c && c.thumbprint ? c : null;
-                    var $box = $("#opcua-ep-owncert").empty();
-                    if (!ownCert) {
-                        $('<div class="opcua-empty">').text("Created at the first secured connection.").appendTo($box);
-                        return;
-                    }
-                    var $row = $('<div class="opcua-table-row">').appendTo($box);
-                    var $text = $('<div class="opcua-col-grow">').appendTo($row);
-                    $('<div class="opcua-cert-name">')
-                        .append($('<i class="fa">').addClass(c.expiresSoon ? "fa-exclamation-triangle opcua-cert-rejected" : "fa-id-card-o"))
-                        .append(document.createTextNode(" " + certName(c)))
-                        .appendTo($text);
-                    $('<div class="opcua-cert-meta">').text(c.applicationUri).appendTo($text);
-                    $('<div class="opcua-cert-meta">')
-                        .text(
-                            (c.selfSigned ? "self-signed" : "issued by " + (/CN=([^,]+)/.exec(c.issuer || "") || [0, c.issuer])[1]) +
-                            " · valid until " + c.validTo.slice(0, 10) +
-                            (c.daysLeft < 0 ? " (expired)" : " (" + c.daysLeft + " days)"),
-                        )
-                        .appendTo($text);
-                    $('<div class="opcua-cert-meta opcua-cert-thumb">')
-                        .text("SHA-1 " + c.thumbprint.toUpperCase().match(/../g).join(":"))
-                        .appendTo($text);
-                }
-                function loadOwnCert() {
-                    $.getJSON(CERT_ROUTE_PREFIX + "/client-cert").then(showOwnCert, function (xhr) {
-                        $("#opcua-ep-owncert").empty().append($('<div class="opcua-empty">').text("Cannot read the client certificate: " + failed(xhr)));
-                    });
-                }
-                $("#opcua-ep-owncert-download").on("click", function () {
-                    if (ownCert) OpcUaEditor.download("node-red-opcua-client.pem", ownCert.pem);
-                });
-                $("#opcua-ep-owncert-renew").on("click", function () {
-                    var $btn = $(this).prop("disabled", true);
-                    OpcUaEditor.post(CERT_ROUTE_PREFIX + "/client-cert/renew", {}).then(
-                        function (c) {
-                            $btn.prop("disabled", false);
-                            showOwnCert(c);
-                            RED.notify("New client certificate created. Servers that trusted the old one must trust this one; connections use it after the next deploy.", "warning");
-                        },
-                        function (err) {
-                            $btn.prop("disabled", false);
-                            RED.notify(err.message, "error");
-                        },
-                    );
-                });
-                $("#opcua-ep-owncert-csr").on("click", function () {
-                    OpcUaEditor.post(CERT_ROUTE_PREFIX + "/client-cert/csr", {}).then(
-                        function (r) {
-                            OpcUaEditor.download("node-red-opcua-client.csr", r.csr);
-                        },
-                        function (err) {
-                            RED.notify(err.message, "error");
-                        },
-                    );
-                });
-                $("#opcua-ep-owncert-install").on("click", function () {
-                    upload("/client-cert/install", null, function (c) {
-                        showOwnCert(c);
-                        RED.notify("Signed client certificate installed. Connections use it after the next deploy.", "success");
-                    });
-                });
-
-                var pkiLoaded = false;
-                function loadPki() {
-                    if (pkiLoaded) return;
-                    pkiLoaded = true;
-                    loadAuthorities();
-                    loadOwnCert();
-                }
 
                 // --- Reverse Connect ---
                 function updateReverseUI() {
@@ -438,49 +262,7 @@
                         <span class="cert-clear" title="Remove"><i class="fa fa-times"></i></span>
                         <input type="file" class="cert-file-input" accept=".pem,.der,.crt,.cer" />
                     </div>
-                    <div class="opcua-toolbar">
-                        <span class="cert-label">Trusted servers</span>
-                        <span class="opcua-spacer"></span>
-                        <button type="button" class="red-ui-button red-ui-button-small" id="opcua-ep-servercerts-refresh" title="Refresh"><i class="fa fa-refresh"></i></button>
-                    </div>
-                    <div class="opcua-hint opcua-hint-block">
-                        The client connects only to servers whose certificate is trusted here
-                        or uploaded above. An unknown server is listed as rejected after the
-                        first connection attempt: compare the thumbprint with the one the
-                        server shows, then trust it. The list applies to all endpoints.
-                    </div>
-                    <div id="opcua-ep-servercerts"></div>
-
-                    <div class="opcua-toolbar">
-                        <span class="cert-label">Certificate authorities</span>
-                        <span class="opcua-spacer"></span>
-                        <label class="opcua-unit" for="opcua-ep-ca-trust" title="Accept every server certificate this CA issued"><input type="checkbox" id="opcua-ep-ca-trust" checked /> trust</label>
-                        <button type="button" class="red-ui-button red-ui-button-small" id="opcua-ep-ca-add"><i class="fa fa-plus"></i> CA</button>
-                        <button type="button" class="red-ui-button red-ui-button-small" id="opcua-ep-crl-add"><i class="fa fa-plus"></i> CRL</button>
-                        <button type="button" class="red-ui-button red-ui-button-small" id="opcua-ep-authorities-refresh" title="Refresh"><i class="fa fa-refresh"></i></button>
-                    </div>
-                    <div class="opcua-hint opcua-hint-block">
-                        A trusted CA (a company CA, say) accepts every server certificate it
-                        issued, without trusting each one. OPC UA then needs the CA's
-                        revocation list (CRL); add a new one before the old one's next update.
-                        Without <i>trust</i> the CA only completes certificate chains.
-                    </div>
-                    <div id="opcua-ep-authorities"></div>
-
-                    <div class="opcua-toolbar">
-                        <span class="cert-label">Client certificate</span>
-                        <span class="opcua-spacer"></span>
-                        <button type="button" class="red-ui-button red-ui-button-small" id="opcua-ep-owncert-download" title="Download, to make the server trust it"><i class="fa fa-download"></i></button>
-                        <button type="button" class="red-ui-button red-ui-button-small" id="opcua-ep-owncert-renew" title="New self-signed certificate with the same key and URI">Renew</button>
-                        <button type="button" class="red-ui-button red-ui-button-small" id="opcua-ep-owncert-csr" title="Certificate signing request for a CA">CSR</button>
-                        <button type="button" class="red-ui-button red-ui-button-small" id="opcua-ep-owncert-install" title="Install the certificate the CA signed from the CSR"><i class="fa fa-upload"></i></button>
-                    </div>
-                    <div class="opcua-hint opcua-hint-block">
-                        Used by every endpoint without an uploaded client certificate.
-                        Download it for servers that must trust it, or have a CA sign the
-                        CSR and install the result. Renew it before it expires.
-                    </div>
-                    <div id="opcua-ep-owncert"></div>
+                    <div id="opcua-ep-pki"></div>
                 </div>
             </div>
         </div>

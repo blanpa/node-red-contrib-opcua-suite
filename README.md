@@ -17,8 +17,9 @@ An OPC UA suite for Node-RED.
 - **Alarms & Conditions** — acknowledge, confirm, comment, enable/disable, shelve, ConditionRefresh
 - **Certificates** — trusted servers, company CAs with revocation lists, client certificate renewal and CA-signed client certificates
 - **Reverse Connect** — servers behind a firewall dial Node-RED
+- **Embedded server security** — security modes, anonymous read-only or no access, users with Observer/Operator roles, trusted client certificates
 - **Overload protection** — a slow server gets fewer requests instead of a pile-up; every message gets an answer within its timeout
-- **Standard coverage** — see [docs/opcua-conformance.md](docs/opcua-conformance.md) for which OPC UA client facets and services are covered
+- **Standard coverage** — see [docs/opcua-conformance.md](docs/opcua-conformance.md) for which parts of OPC UA the client, server and PubSub nodes cover
 - **Status propagation** — Shared endpoint broadcasts connection state to all nodes
 - **OPC UA PubSub** — `opcua-publisher` / `opcua-subscriber` worker nodes over UDP-UADP multicast or MQTT (UADP or JSON), with cyclic/KeepAlive and msg-driven publishing — see [OPC UA PubSub](#opc-ua-pubsub)
 
@@ -267,6 +268,41 @@ Embedded OPC UA server. Starts automatically on deploy. Build the address space 
 | `deleteNode` | `msg.nodeId` | Remove a node |
 | `raiseEvent` | `msg.sourceNodeId`, `msg.message` | Raise an event |
 | `getServerInfo` | — | Get session count, endpoint URL, server state |
+
+#### Server security
+
+Under **Security** in the node configuration:
+
+| Setting | Default (new node) | Meaning |
+|---|---|---|
+| Modes | None, Sign, Sign & encrypt | The endpoints offered. Sign and Sign & encrypt use Basic256Sha256, Aes128_Sha256_RsaOaep and Aes256_Sha256_RsaPss; the outdated Basic128Rsa15 and Basic256 only when enabled. At least one mode. |
+| Anonymous | read only | What a client without login may do: *no access*, *read only* (browse, read, subscribe, history) or *read and write* (also write and call methods). |
+| Users | — | User name, role and password. *read* = role Observer, *read and write* = role Operator (OPC 10000-3). Passwords are stored only as a scrypt hash in the node's credentials. |
+
+The roles apply to every node the flow adds, also later ones: the server
+sets the DefaultRolePermissions of its namespace. A logged-in client always
+has at least the rights of an anonymous one. Writing still needs a variable
+made writable with `setWritable`. X509 user tokens are not offered.
+
+**A server node from before these settings** keeps what it did: all modes and
+anonymous clients that may write and call methods. It logs a warning at
+deploy until *Anonymous* is set to *read only* or *no access*.
+
+**Certificates** (section shown with Sign or Sign & encrypt): the server
+accepts only clients whose certificate is trusted. An unknown client is listed
+as rejected after its first attempt; compare the thumbprint and click
+**Trust**. Company CAs with their revocation lists, and the server
+certificate (download, renew, CSR, install), are managed there as well. The
+server PKI lives in `<userDir>/opcua-server-pki` (the `/data` volume in
+Docker) and is shared by all server nodes, which present the ApplicationURI of
+its certificate. On the first start the certificate and trust lists of
+node-opcua's default PKI (`~/.config/node-opcua-default-nodejs/PKI`) are taken
+over, so clients that trust the server keep doing so: review the trusted
+clients, since node-opcua up to 2.179 trusted every client automatically.
+Admin routes (`flows.read` / `flows.write`): `GET /opcua-server/client-certs`,
+`POST /opcua-server/client-certs/trust|reject`, `/opcua-server/authorities`
+(`…/crl`, `…/remove`), `/opcua-server/server-cert` (`…/renew`, `…/csr`,
+`…/install`), `POST /opcua-server/hash-password`.
 
 > **Security — `msg.func`:** `addMethod` can bind a method handler from a
 > JavaScript body carried in `msg.func`, which the server evaluates with

@@ -1159,6 +1159,116 @@
     await cancel();
   });
 
+  test("server: new nodes let anonymous clients only read; older ones keep write", async function () {
+    var n = newNode("opcua-server");
+    await open(n);
+    eq($("#node-input-anonymousAccess").val(), "read", "new node: read only");
+    eq(
+      [
+        $("#node-input-securityNone").is(":checked"),
+        $("#node-input-securitySign").is(":checked"),
+        $("#node-input-securitySignAndEncrypt").is(":checked"),
+      ],
+      [true, true, true],
+      "all modes on",
+    );
+    await cancel();
+
+    var legacy = newNode("opcua-server");
+    [
+      "anonymousAccess",
+      "securityNone",
+      "securitySign",
+      "securitySignAndEncrypt",
+    ].forEach(function (k) {
+      legacy[k] = undefined;
+    });
+    await open(legacy);
+    eq(
+      $("#node-input-anonymousAccess").val(),
+      "readwrite",
+      "a node from before keeps read and write",
+    );
+    assert(
+      !$("#opcua-server-security").hasClass("opcua-collapsed"),
+      "security open for such a node",
+    );
+    assert(visible("#opcua-server-anonymous-rw"), "warning shown");
+    assert($("#node-input-securityNone").is(":checked"), "None kept");
+    checkLayout("opcua-server");
+    await cancel();
+  });
+
+  test("server: users are stored with a password hash, never the password", async function () {
+    var n = newNode("opcua-server");
+    await open(n);
+    await toggleSection("opcua-server-security");
+    $("#opcua-server-user-add").trigger("click");
+    var $row = $("#opcua-server-users .opcua-user-row").last();
+    setVal($row.find(".opcua-user-name"), "op");
+    setVal($row.find(".opcua-user-role"), "readwrite");
+    setVal($row.find(".opcua-user-password"), "geheim-123");
+    await save(n);
+    var users = JSON.parse(n.credentials.users);
+    eq(users.length, 1, "one user");
+    eq([users[0].name, users[0].role], ["op", "readwrite"], "name and role");
+    assert(/^scrypt\$16384\$/.test(users[0].hash), "hash: " + users[0].hash);
+    assert(
+      JSON.stringify(n.credentials).indexOf("geheim-123") < 0,
+      "password not stored",
+    );
+
+    await open(n);
+    assert(
+      !$("#opcua-server-security").hasClass("opcua-collapsed"),
+      "security open with users",
+    );
+    eq($("#opcua-server-users .opcua-user-row").length, 1, "user listed");
+    eq(
+      $("#opcua-server-users .opcua-user-password").attr("placeholder"),
+      "unchanged",
+      "password field left empty",
+    );
+    await save(n);
+    eq(JSON.parse(n.credentials.users)[0].hash, users[0].hash, "hash kept");
+  });
+
+  test("server: needs a security mode; certificates only with Sign", async function () {
+    var n = newNode("opcua-server");
+    await open(n);
+    await toggleSection("opcua-server-security");
+    setCheck("#node-input-securityNone", false);
+    setCheck("#node-input-securitySign", false);
+    setCheck("#node-input-securitySignAndEncrypt", false);
+    assert(
+      !visible("#opcua-server-certificates"),
+      "no certificates without Sign",
+    );
+    await save(n);
+    eq(n.valid, false, "no mode is invalid");
+
+    await open(n);
+    setCheck("#node-input-securitySignAndEncrypt", true);
+    assert(
+      visible("#opcua-server-certificates"),
+      "certificates with Sign & encrypt",
+    );
+    await toggleSection("opcua-server-certificates");
+    await until(function () {
+      return (
+        $("#opcua-server-clientcerts").children().length > 0 &&
+        $("#opcua-server-authorities").children().length > 0 &&
+        $("#opcua-server-owncert").children().length > 0
+      );
+    }, "client certificates, CAs and server certificate");
+    var text = $("#opcua-server-certificates").text();
+    assert(!/Cannot (list|read)/.test(text), "PKI route failed: " + text);
+    assert(visible("#opcua-server-owncert-renew"), "renew button");
+    checkLayout("opcua-server");
+    await save(n);
+    eq(n.valid, true, "valid with one mode");
+  });
+
   // =========================================================================
   // opcua-pubsub-connection
   // =========================================================================
@@ -1478,14 +1588,20 @@
             : val;
       });
     }
+    // Settings whose absence means what nodes did before the setting
+    // existed, not the default for new nodes (lib/server-security.js).
+    var ABSENT = { "opcua-server": { anonymousAccess: "readwrite" } };
     for (var i = 0; i < list.length; i++) {
       var n = list[i];
       var def = RED.nodes.getType(n.type).defaults;
+      var absent = ABSENT[n.type] || {};
       var before = {};
       // A property the stored node lacks (a setting newer than the flow)
       // has its default value: saving it explicitly is no change.
       Object.keys(def).forEach(function (k) {
-        before[k] = norm(n[k] === undefined ? def[k].value : n[k]);
+        before[k] = norm(
+          n[k] !== undefined ? n[k] : k in absent ? absent[k] : def[k].value,
+        );
       });
       await open(n);
       await save(n);

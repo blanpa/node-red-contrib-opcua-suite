@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Integration test: a company CA in the client PKI (lib/client-pki.js),
+ * Integration test: a company CA in the client PKI (lib/opcua-pki.js),
  * against a SignAndEncrypt server whose certificate that CA issued.
  *
  * - a server certificate of an unknown CA is refused;
@@ -27,7 +27,7 @@ const {
 const { CertificateAuthority } = require("node-opcua-pki");
 
 const OpcUaClientManager = require("../lib/opcua-client-manager");
-const pki = require("../lib/client-pki");
+const pki = require("../lib/opcua-pki");
 
 const PORT = 49300 + Math.floor(Math.random() * 90);
 const ENDPOINT = `opc.tcp://localhost:${PORT}/UA/CaTest`;
@@ -110,7 +110,7 @@ describe("Integration: company CA, revocation lists, client certificate", functi
     await server.start();
 
     clientPki = path.join(tmp, "client-pki");
-    cm = pki.getClientCertificateManager(clientPki, { adoptFrom: null });
+    cm = pki.getCertificateManager(clientPki, { adoptFrom: null });
   });
 
   after(async function () {
@@ -150,7 +150,7 @@ describe("Integration: company CA, revocation lists, client certificate", functi
     expect(list[0].crl.revoked).to.equal(0);
     expect(list[0].crlExpired).to.equal(false);
     // The server certificate itself was never trusted.
-    const servers = await pki.listServerCertificates(cm);
+    const servers = await pki.listPeerCertificates(cm);
     expect(servers.trusted).to.have.length(0);
   });
 

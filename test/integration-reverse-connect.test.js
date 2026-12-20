@@ -16,7 +16,7 @@ const {
 } = require("node-opcua");
 
 const OpcUaClientManager = require("../lib/opcua-client-manager");
-const pki = require("../lib/client-pki");
+const pki = require("../lib/opcua-pki");
 
 const BASE = 49500 + Math.floor(Math.random() * 80);
 const LISTEN = BASE; // the client's listener, dialled by the servers
@@ -154,7 +154,7 @@ describe("Integration: Reverse Connect", function () {
 
   it("connects securely with the server certificate configured", async function () {
     const clientPki = path.join(tmp, "client-pki-2");
-    pki.getClientCertificateManager(clientPki, { adoptFrom: null });
+    pki.getCertificateManager(clientPki, { adoptFrom: null });
     const certFile = path.join(tmp, "server-a.pem");
     const server = servers.find(
       (x) => x.serverInfo.applicationUri === "urn:test:plc-a",

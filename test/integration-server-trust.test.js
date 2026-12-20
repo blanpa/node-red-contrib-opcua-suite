@@ -2,7 +2,7 @@
 
 /**
  * Integration test: server certificate trust with the package's client PKI
- * (lib/client-pki.js) against a real SignAndEncrypt server.
+ * (lib/opcua-pki.js) against a real SignAndEncrypt server.
  *
  * - an unknown server certificate is rejected, not accepted on its own;
  * - it is listed as rejected and can be trusted from there;
@@ -25,7 +25,7 @@ const {
 } = require("node-opcua");
 
 const OpcUaClientManager = require("../lib/opcua-client-manager");
-const pki = require("../lib/client-pki");
+const pki = require("../lib/opcua-pki");
 
 const PORT = 49200 + Math.floor(Math.random() * 90);
 const ENDPOINT = `opc.tcp://localhost:${PORT}/UA/TrustTest`;
@@ -86,7 +86,7 @@ describe("Integration: server certificate trust (client PKI)", function () {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), "opcua-trust-"));
     clientPki = path.join(tmp, "client-pki");
     // Start from an empty PKI, not a copy of this machine's default one.
-    pki.getClientCertificateManager(clientPki, { adoptFrom: null });
+    pki.getCertificateManager(clientPki, { adoptFrom: null });
     server = await startServer("server-a");
   });
 
@@ -101,8 +101,8 @@ describe("Integration: server certificate trust (client PKI)", function () {
     expect(error, "connect must fail").to.be.an("error");
     expect(error.message).to.match(/BadCertificateUntrusted.*Trusted servers/);
 
-    const cm = pki.getClientCertificateManager(clientPki);
-    const { trusted, rejected } = await pki.listServerCertificates(cm);
+    const cm = pki.getCertificateManager(clientPki);
+    const { trusted, rejected } = await pki.listPeerCertificates(cm);
     expect(trusted).to.have.length(0);
     expect(rejected).to.have.length(1);
     expect(rejected[0].applicationUri).to.match(/urn:/);
@@ -110,11 +110,11 @@ describe("Integration: server certificate trust (client PKI)", function () {
   });
 
   it("connects once the rejected certificate is trusted", async function () {
-    const cm = pki.getClientCertificateManager(clientPki);
-    const [cert] = (await pki.listServerCertificates(cm)).rejected;
-    await pki.trustServerCertificate(cm, cert.thumbprint);
+    const cm = pki.getCertificateManager(clientPki);
+    const [cert] = (await pki.listPeerCertificates(cm)).rejected;
+    await pki.trustPeerCertificate(cm, cert.thumbprint);
 
-    const listed = await pki.listServerCertificates(cm);
+    const listed = await pki.listPeerCertificates(cm);
     expect(listed.trusted.map((c) => c.thumbprint)).to.deep.equal([
       cert.thumbprint,
     ]);
@@ -144,8 +144,8 @@ describe("Integration: server certificate trust (client PKI)", function () {
 
     const error = await connectError(manager());
     expect(error, "connect must fail").to.be.an("error");
-    const cm = pki.getClientCertificateManager(clientPki);
-    const { trusted, rejected } = await pki.listServerCertificates(cm);
+    const cm = pki.getCertificateManager(clientPki);
+    const { trusted, rejected } = await pki.listPeerCertificates(cm);
     expect(trusted).to.have.length(1);
     expect(rejected).to.have.length(1);
     expect(rejected[0].thumbprint).to.not.equal(trusted[0].thumbprint);
@@ -162,11 +162,11 @@ describe("Integration: server certificate trust (client PKI)", function () {
   });
 
   it("moves a trusted certificate back to rejected", async function () {
-    const cm = pki.getClientCertificateManager(clientPki);
-    const before = await pki.listServerCertificates(cm);
+    const cm = pki.getCertificateManager(clientPki);
+    const before = await pki.listPeerCertificates(cm);
     const target = before.trusted[0];
-    await pki.rejectServerCertificate(cm, target.thumbprint);
-    const after = await pki.listServerCertificates(cm);
+    await pki.rejectPeerCertificate(cm, target.thumbprint);
+    const after = await pki.listPeerCertificates(cm);
     expect(after.trusted.map((c) => c.thumbprint)).to.not.include(
       target.thumbprint,
     );
@@ -176,10 +176,10 @@ describe("Integration: server certificate trust (client PKI)", function () {
   });
 
   it("answers an unknown thumbprint with 404", async function () {
-    const cm = pki.getClientCertificateManager(clientPki);
+    const cm = pki.getCertificateManager(clientPki);
     let error = null;
     try {
-      await pki.trustServerCertificate(cm, "00".repeat(20));
+      await pki.trustPeerCertificate(cm, "00".repeat(20));
     } catch (e) {
       error = e;
     }
