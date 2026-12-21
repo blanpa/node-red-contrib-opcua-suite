@@ -13,6 +13,7 @@
  *   signed from the client's certificate signing request.
  */
 
+const { testPort } = require("./helpers/test-port");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -29,7 +30,7 @@ const { CertificateAuthority } = require("node-opcua-pki");
 const OpcUaClientManager = require("../lib/opcua-client-manager");
 const pki = require("../lib/opcua-pki");
 
-const PORT = 49300 + Math.floor(Math.random() * 90);
+const PORT = testPort("integration-company-ca");
 const ENDPOINT = `opc.tcp://localhost:${PORT}/UA/CaTest`;
 
 describe("Integration: company CA, revocation lists, client certificate", function () {

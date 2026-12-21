@@ -1,5 +1,6 @@
 "use strict";
 
+const { testPort } = require("./helpers/test-port");
 const { expect } = require("chai");
 const fs = require("fs");
 const os = require("os");
@@ -50,7 +51,7 @@ describe("pki-lock", function () {
   it("two opcua-server nodes start together on a fresh default PKI", function (done) {
     this.timeout(60000);
     const home = fs.mkdtempSync(path.join(os.tmpdir(), "opcua-pki-"));
-    const base = 46000 + Math.floor(Math.random() * 1000);
+    const base = testPort("pki-lock");
     execFile(
       process.execPath,
       [

@@ -11,6 +11,7 @@
  * writes without a dataTypeNodeId, which is now read from the variable.
  */
 
+const { testPort } = require("./helpers/test-port");
 const { expect } = require("chai");
 const {
   OPCUAServer,
@@ -26,7 +27,7 @@ const {
 
 const OpcUaClientManager = require("../lib/opcua-client-manager");
 
-const PORT = 48600 + Math.floor(Math.random() * 300);
+const PORT = testPort("integration-datatypes");
 const ENDPOINT = `opc.tcp://localhost:${PORT}/UA/DataTypeTest`;
 
 describe("Integration: data types and UDT writes", function () {

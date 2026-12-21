@@ -14,6 +14,7 @@
  * only happens against node-opcua's real reconnection machinery.
  */
 
+const { testPort } = require("./helpers/test-port");
 const { expect } = require("chai");
 const { OPCUAServer, Variant, DataType } = require("node-opcua");
 const {
@@ -26,7 +27,7 @@ const {
   waitFor,
 } = require("./helpers/live-node-harness");
 
-const PORT = 49500 + Math.floor(Math.random() * 400);
+const PORT = testPort("integration-server-restart");
 const ENDPOINT = `opc.tcp://localhost:${PORT}/UA/RestartTest`;
 
 let counter = 0;

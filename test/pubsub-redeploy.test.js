@@ -25,6 +25,7 @@
  * sleeps. The only time bound is the Mocha timeout failsafe.
  */
 
+const { testPort } = require("./helpers/test-port");
 const { expect } = require("chai");
 const sinon = require("sinon");
 const fs = require("fs");
@@ -198,7 +199,7 @@ describe("PubSub redeploy acceptance — TEST-02", function () {
   });
 
   it("20 rapid construct/close cycles — no EADDRINUSE, no leaks, listeners return to baseline", async function () {
-    const port = 45678 + Math.floor(Math.random() * 5000);
+    const port = testPort("pubsub-redeploy");
     for (let i = 0; i < 20; i += 1) {
       const transport = new UdpTransport({ port, multicastGroup: "239.0.0.1" });
       const errors = [];
@@ -312,7 +313,7 @@ describe("PubSub redeploy acceptance — TEST-02", function () {
   });
 
   it("cyclic-mode publisher clears its interval on close — no send after close (D4-06)", async function () {
-    const port = 45678 + Math.floor(Math.random() * 5000);
+    const port = testPort("pubsub-redeploy");
     const transport = new UdpTransport({ port, multicastGroup: "239.0.0.1" });
     const conn = makeConnStub(transport, {
       publisherId: "pub1",

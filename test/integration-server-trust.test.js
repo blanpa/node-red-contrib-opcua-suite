@@ -13,6 +13,7 @@
  *   application name the connection uses.
  */
 
+const { testPort } = require("./helpers/test-port");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -27,7 +28,7 @@ const {
 const OpcUaClientManager = require("../lib/opcua-client-manager");
 const pki = require("../lib/opcua-pki");
 
-const PORT = 49200 + Math.floor(Math.random() * 90);
+const PORT = testPort("integration-server-trust");
 const ENDPOINT = `opc.tcp://localhost:${PORT}/UA/TrustTest`;
 
 describe("Integration: server certificate trust (client PKI)", function () {

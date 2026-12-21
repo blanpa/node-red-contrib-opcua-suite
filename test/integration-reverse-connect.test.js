@@ -5,6 +5,7 @@
  * the client's listener; the client never opens a connection to the server.
  */
 
+const { testPort } = require("./helpers/test-port");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -18,7 +19,7 @@ const {
 const OpcUaClientManager = require("../lib/opcua-client-manager");
 const pki = require("../lib/opcua-pki");
 
-const BASE = 49500 + Math.floor(Math.random() * 80);
+const BASE = testPort("integration-reverse-connect");
 const LISTEN = BASE; // the client's listener, dialled by the servers
 const SERVER_A = BASE + 100; // the servers' own ports, never dialled
 const SERVER_B = BASE + 101;

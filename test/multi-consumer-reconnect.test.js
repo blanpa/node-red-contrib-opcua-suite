@@ -14,6 +14,7 @@
  * test/opcua-client-manager-reconnect.test.js.
  */
 
+const { testPort } = require("./helpers/test-port");
 const { expect } = require("chai");
 const {
   OPCUAServer,
@@ -25,8 +26,7 @@ const {
 
 const OpcUaClientManager = require("../lib/opcua-client-manager");
 
-// Port range 49400-49500 — avoids overlap with integration-session-retry.test.js (48400-49400).
-const PORT = 49400 + Math.floor(Math.random() * 100);
+const PORT = testPort("multi-consumer-reconnect");
 const ENDPOINT = `opc.tcp://localhost:${PORT}/UA/MultiConsumerTest`;
 
 // Poll until predicate returns true or timeout (ms) elapses.

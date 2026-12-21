@@ -10,6 +10,7 @@
  * a server-side cap does.
  */
 
+const { testPort } = require("./helpers/test-port");
 const { expect } = require("chai");
 const sinon = require("sinon");
 const path = require("path");
@@ -23,7 +24,7 @@ const {
 const OpcUaClientManager = require("../lib/opcua-client-manager");
 
 // Use a random port to avoid conflicts with a running test-server.
-const PORT = 49400 + Math.floor(Math.random() * 1000);
+const PORT = testPort("integration-browse-continuation");
 const ENDPOINT = `opc.tcp://localhost:${PORT}/UA/BrowseContinuationTest`;
 
 const TOTAL_OBJECTS = 250;

@@ -5,6 +5,7 @@
  * through the real opcua-client node against a node-opcua server.
  */
 
+const { testPort } = require("./helpers/test-port");
 const { expect } = require("chai");
 const { OPCUAServer, DataType, Variant } = require("node-opcua");
 const {
@@ -16,7 +17,7 @@ const {
   waitFor,
 } = require("./helpers/live-node-harness");
 
-const PORT = 49600 + Math.floor(Math.random() * 90);
+const PORT = testPort("integration-subscription-filters");
 const ENDPOINT = `opc.tcp://localhost:${PORT}/UA/FilterTest`;
 
 describe("Integration: subscription filters, monitoring mode, triggering", function () {

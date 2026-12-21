@@ -5,6 +5,7 @@
  * against node-opcua's Local Discovery Server and a plain server.
  */
 
+const { testPort } = require("./helpers/test-port");
 const { expect } = require("chai");
 const fs = require("fs");
 const os = require("os");
@@ -19,7 +20,7 @@ const { OPCUADiscoveryServer } = require("node-opcua-server-discovery");
 
 const OpcUaClientManager = require("../lib/opcua-client-manager");
 
-const LDS_PORT = 49200 + Math.floor(Math.random() * 40);
+const LDS_PORT = testPort("integration-discovery");
 const SERVER_PORT = LDS_PORT + 50;
 const LDS = `opc.tcp://localhost:${LDS_PORT}`;
 const SERVER = `opc.tcp://localhost:${SERVER_PORT}/UA/DiscoveryTest`;

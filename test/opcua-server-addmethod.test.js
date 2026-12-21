@@ -9,12 +9,13 @@
  * with a real OPC UA client.
  */
 
+const { testPort } = require("./helpers/test-port");
 const { expect } = require("chai");
 const sinon = require("sinon");
 const path = require("path");
 const { OPCUAClient, Variant, DataType } = require("node-opcua");
 
-const PORT = 45899;
+const PORT = testPort("opcua-server-addmethod");
 
 function createRED() {
   const types = {};

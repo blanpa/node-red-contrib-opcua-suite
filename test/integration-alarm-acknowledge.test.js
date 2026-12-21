@@ -12,6 +12,7 @@
  *   flow started after the alarm came up still learns about it.
  */
 
+const { testPort } = require("./helpers/test-port");
 const { expect } = require("chai");
 const { OPCUAServer, DataType } = require("node-opcua");
 const {
@@ -23,7 +24,7 @@ const {
   waitFor,
 } = require("./helpers/live-node-harness");
 
-const PORT = 49400 + Math.floor(Math.random() * 90);
+const PORT = testPort("integration-alarm-acknowledge");
 const ENDPOINT = `opc.tcp://localhost:${PORT}/UA/AlarmTest`;
 
 describe("Integration: acknowledging alarms with opcua-event", function () {

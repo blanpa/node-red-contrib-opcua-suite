@@ -11,6 +11,7 @@
  * over a weekend.
  */
 
+const { testPort } = require("./helpers/test-port");
 const { expect } = require("chai");
 const { OPCUAServer, Variant, DataType } = require("node-opcua");
 const {
@@ -21,7 +22,7 @@ const {
   waitFor,
 } = require("./helpers/live-node-harness");
 
-const PORT = 49990 + Math.floor(Math.random() * 9);
+const PORT = testPort("integration-offline-at-deploy");
 const ENDPOINT = `opc.tcp://localhost:${PORT}/UA/OfflineTest`;
 
 async function startServer() {

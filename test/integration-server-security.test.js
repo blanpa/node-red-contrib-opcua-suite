@@ -8,6 +8,7 @@
  * connect to them.
  */
 
+const { testPort } = require("./helpers/test-port");
 const { expect } = require("chai");
 const sinon = require("sinon");
 const fs = require("fs");
@@ -30,9 +31,9 @@ const {
 const pki = require("../lib/opcua-pki");
 const { hashPassword } = require("../lib/server-security");
 
-const PORT_SECURED = 45911;
-const PORT_LOCKED = 45912;
-const PORT_LEGACY = 45913;
+const PORT_SECURED = testPort("integration-server-security");
+const PORT_LOCKED = PORT_SECURED + 1;
+const PORT_LEGACY = PORT_SECURED + 2;
 
 function createRED(userDir) {
   const types = {};

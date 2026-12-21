@@ -7,11 +7,12 @@
  *  - built-in DataType names in POST /opcua-browse-client/browse
  */
 
+const { testPort } = require("./helpers/test-port");
 const { expect } = require("chai");
 const path = require("path");
 const { OPCUAServer, DataType, Variant, StatusCodes } = require("node-opcua");
 
-const PORT = 47000 + Math.floor(Math.random() * 900);
+const PORT = testPort("browse-client-method-arguments");
 const URL = `opc.tcp://localhost:${PORT}/UA/ArgsTest`;
 
 function createRED(endpoints) {

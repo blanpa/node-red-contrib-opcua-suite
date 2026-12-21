@@ -10,6 +10,7 @@
  * request into slices the server accepts and returns the results in order.
  */
 
+const { testPort } = require("./helpers/test-port");
 const { expect } = require("chai");
 const {
   OPCUAServer,
@@ -22,7 +23,7 @@ const {
 
 const OpcUaClientManager = require("../lib/opcua-client-manager");
 
-const PORT = 48900 + Math.floor(Math.random() * 90);
+const PORT = testPort("integration-operation-limits");
 const ENDPOINT = `opc.tcp://localhost:${PORT}/UA/LimitTest`;
 const MAX_READ = 10;
 const MAX_WRITE = 4;

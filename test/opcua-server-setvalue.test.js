@@ -14,12 +14,13 @@
  * Also covers the msg.func opt-in gate and the SByte/Byte default value.
  */
 
+const { testPort } = require("./helpers/test-port");
 const { expect } = require("chai");
 const sinon = require("sinon");
 const path = require("path");
 const { OPCUAClient, DataType } = require("node-opcua");
 
-const PORT = 45901;
+const PORT = testPort("opcua-server-setvalue");
 
 function createRED() {
   const types = {};

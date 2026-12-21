@@ -26,6 +26,7 @@
  *     subscriber filters on publisherId, NOT writerGroupId.
  */
 
+const { testPort } = require("./helpers/test-port");
 const { expect } = require("chai");
 const sinon = require("sinon");
 const path = require("path");
@@ -114,7 +115,7 @@ function makeConnStub(transport, props) {
 
 // Unique-ish UDP port per round-trip to avoid collisions across repeated runs.
 function freshPort() {
-  return 45678 + Math.floor(Math.random() * 5000);
+  return testPort("pubsub-roundtrip");
 }
 
 // ─── In-process aedes broker on an EPHEMERAL loopback port (NEVER external) ───

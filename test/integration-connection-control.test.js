@@ -11,6 +11,7 @@
  * subscribe message.
  */
 
+const { testPort } = require("./helpers/test-port");
 const { expect } = require("chai");
 const { OPCUAServer, Variant, DataType } = require("node-opcua");
 const {
@@ -23,7 +24,7 @@ const {
   waitFor,
 } = require("./helpers/live-node-harness");
 
-const PORT = 49900 + Math.floor(Math.random() * 90);
+const PORT = testPort("integration-connection-control");
 const ENDPOINT = `opc.tcp://localhost:${PORT}/UA/ControlTest`;
 
 describe("Integration: switching the connection from the flow", function () {

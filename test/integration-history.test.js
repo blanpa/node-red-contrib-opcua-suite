@@ -10,6 +10,7 @@
  * that the client reads the answer, as a historian on a PLC would.
  */
 
+const { testPort } = require("./helpers/test-port");
 const { expect } = require("chai");
 const {
   OPCUAServer,
@@ -28,7 +29,7 @@ const { addAggregateSupport } = require("node-opcua-aggregates");
 
 const OpcUaClientManager = require("../lib/opcua-client-manager");
 
-const PORT = 49100 + Math.floor(Math.random() * 90);
+const PORT = testPort("integration-history");
 const ENDPOINT = `opc.tcp://localhost:${PORT}/UA/HistoryTest`;
 const T0 = Date.UTC(2026, 0, 1, 0, 0, 0);
 const at = (s) => new Date(T0 + s * 1000);

@@ -1,5 +1,6 @@
 "use strict";
 
+const { testPort } = require("./helpers/test-port");
 const { expect } = require("chai");
 const sinon = require("sinon");
 const path = require("path");
@@ -14,7 +15,7 @@ const {
 const OpcUaClientManager = require("../lib/opcua-client-manager");
 
 // Use a random port to avoid conflicts with a running test-server.
-const PORT = 48400 + Math.floor(Math.random() * 1000);
+const PORT = testPort("integration-session-retry");
 const ENDPOINT = `opc.tcp://localhost:${PORT}/UA/IntegrationTest`;
 
 // ─── Lightweight RED mock (same as opcua-nodes.test.js) ───

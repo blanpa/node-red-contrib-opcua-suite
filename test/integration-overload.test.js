@@ -10,11 +10,12 @@
  * once the load stops reads are fast again.
  */
 
+const { testPort } = require("./helpers/test-port");
 const { expect } = require("chai");
 const { OPCUAServer, DataType, Variant, StatusCodes } = require("node-opcua");
 const OpcUaClientManager = require("../lib/opcua-client-manager");
 
-const PORT = 49500 + Math.floor(Math.random() * 90);
+const PORT = testPort("integration-overload");
 const ENDPOINT = `opc.tcp://localhost:${PORT}/UA/OverloadTest`;
 const SERVICE_MS = 200; // one read at a time, 200 ms each: 5 reads/s
 const TIMEOUT_MS = 2000;
