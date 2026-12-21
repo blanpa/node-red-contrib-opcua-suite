@@ -18,6 +18,12 @@
             maxAllowedSessionNumber: { value: 10, validate: RED.validators.number() },
             maxConnectionsPerEndpoint: { value: 10, validate: RED.validators.number() },
             allowMsgFunc: { value: false },
+            methodTimeout: {
+                value: "",
+                validate: function (v) {
+                    return v === undefined || v === "" || Number(v) > 0;
+                },
+            },
             securityNone: { value: true },
             securitySign: { value: true },
             securitySignAndEncrypt: {
@@ -37,7 +43,8 @@
             users: { type: "text" },
         },
         inputs: 1,
-        outputs: 1,
+        outputs: 2,
+        outputLabels: ["command result", "client writes and method calls"],
         icon: "opcua.svg",
         paletteLabel: "OPC UA Server",
         label: function () {
@@ -138,7 +145,11 @@
             }
             $("#node-input-port").on("input change", updateUrl);
             updateUrl();
-            if (Number(node.maxAllowedSessionNumber) !== 10 || Number(node.maxConnectionsPerEndpoint) !== 10) {
+            if (
+                Number(node.maxAllowedSessionNumber) !== 10 ||
+                Number(node.maxConnectionsPerEndpoint) !== 10 ||
+                node.methodTimeout
+            ) {
                 OpcUaEditor.expand("#opcua-server-limits");
             }
             var off = function (v) {
@@ -231,6 +242,15 @@
                     <input type="number" class="opcua-num" id="node-input-maxConnectionsPerEndpoint" min="1" max="100" placeholder="10" />
                     <span class="opcua-unit">at most, per endpoint</span>
                 </div>
+                <div class="form-row">
+                    <label for="node-input-methodTimeout"><i class="fa fa-clock-o"></i> Method answer</label>
+                    <input type="number" class="opcua-num" id="node-input-methodTimeout" min="1" placeholder="10000" />
+                    <span class="opcua-unit">ms at most</span>
+                </div>
+                <div class="opcua-hint">
+                    How long a client waits for the flow to answer a method added with
+                    <code>msg.handler = "flow"</code>; then it gets BadTimeout.
+                </div>
             </div>
         </div>
 
@@ -276,7 +296,7 @@
                     Clients log in with user name and password. <i>read</i> may browse, read
                     and subscribe (role Observer); <i>read and write</i> may also write values
                     and call methods (role Operator). Passwords are stored only as a hash.
-                    Writing also needs a variable made writable with <code>setWritable</code>.
+                    Variables the flow adds are writable, so the role decides.
                 </div>
                 <div id="opcua-server-users"></div>
 
@@ -315,15 +335,55 @@
     <p>Via <code>msg.command</code>:</p>
     <ul>
         <li><code>addFolder</code> — Add folder</li>
-        <li><code>addVariable</code> — Add variable</li>
+        <li><code>addVariable</code> — Add variable. An array (ValueRank 1) with
+        <code>msg.arrayType = "Array"</code> or an array as <code>msg.initialValue</code>.</li>
         <li><code>setValue</code> — Set value</li>
         <li><code>deleteNode</code> — Delete node</li>
-        <li><code>addMethod</code> — Add method (requires <code>msg.parentNodeId</code> of an object, e.g. created via <code>addObject</code>). A custom handler via <code>msg.func</code> requires <i>Allow method code from msg.func</i> to be enabled under <b>Security</b>.</li>
+        <li><code>addMethod</code> — Add method (requires <code>msg.parentNodeId</code> of an object, e.g. created via <code>addObject</code>). With <code>msg.handler = "flow"</code> the flow answers each call (see below). A custom handler via <code>msg.func</code> requires <i>Allow method code from msg.func</i> to be enabled under <b>Security</b>.</li>
+        <li><code>methodResult</code> — Answer a method call (see below)</li>
         <li><code>addObject</code> — Add object</li>
         <li><code>getServerInfo</code> — Server diagnostics</li>
         <li><code>setWritable</code> — Make variable writable</li>
         <li><code>raiseEvent</code> — Raise event</li>
     </ul>
+    <h3>Outputs</h3>
+    <ol class="node-ports">
+        <li>Command result: the message of each command with its result.</li>
+        <li>Client activity, <code>msg.topic</code>:
+            <dl class="message-properties">
+                <dt>"write"</dt>
+                <dd>A client wrote a value of a node the flow added, and the server
+                accepted it: <code>msg.nodeId</code>, <code>msg.browseName</code>,
+                <code>msg.payload</code> (the value after the write),
+                <code>msg.dataType</code>, <code>msg.indexRange</code> (when the client
+                wrote only a part of an array; <code>msg.payload</code> is still the
+                whole array),
+                <code>msg.sourceTimestamp</code>, <code>msg.user</code>
+                (<code>"anonymous"</code> or the user name), <code>msg.client</code>
+                (the client's ApplicationURI, with a certificate). Values the flow sets
+                with <code>setValue</code> are not reported.</dd>
+                <dt>"call"</dt>
+                <dd>A client called a method: <code>msg.nodeId</code>,
+                <code>msg.methodName</code>, <code>msg.objectId</code>,
+                <code>msg.payload</code> (the input values),
+                <code>msg.inputArguments</code> (<code>[{name, dataType, value}]</code>),
+                <code>msg.user</code>, <code>msg.client</code>. For a method without
+                <code>msg.handler = "flow"</code> also <code>msg.statusCode</code> of the
+                answer it gave.</dd>
+            </dl>
+        </li>
+    </ol>
+
+    <h3>Answering method calls in the flow</h3>
+    <p>Add the method with <code>msg.handler = "flow"</code>. Each call then comes
+    out of the second output with <code>msg.callId</code> and
+    <code>msg.command = "methodResult"</code> already set: put the output values into
+    <code>msg.payload</code> (an array, or the value itself for one output argument)
+    and send the message back to this node's input. <code>msg.statusCode</code>
+    (e.g. <code>"BadInvalidArgument"</code>) answers with that status instead. Without
+    an answer within <i>Method answer</i> (Limits, default 10 s) the client gets
+    BadTimeout; when the server stops, BadShutdown.</p>
+
     <h3>Security</h3>
     <p><b>Modes</b>: the endpoints the server offers. <i>None</i> neither signs nor
     encrypts; <i>Sign</i> and <i>Sign &amp; encrypt</i> use Basic256Sha256,

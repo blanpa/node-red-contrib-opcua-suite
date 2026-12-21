@@ -33,6 +33,7 @@ const FILES = [
   "integration-reverse-connect",
   "integration-server-restart",
   "integration-server-security",
+  "integration-server-flow",
   "integration-server-trust",
   "integration-session-retry",
   "integration-subscription-filters",

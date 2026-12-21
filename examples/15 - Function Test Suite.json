@@ -166,15 +166,15 @@
     "info": "Every node type of node-red-contrib-opcua-suite on one tab.\n\nTest N01 passes one message through all nine flow node types in a row.\nThe two config node types (opcua-endpoint, opcua-pubsub-connection) are\nlisted in the Configuration nodes sidebar.\n\nThe comments above the test list, per node type, every test using it.",
     "_y": 840,
     "_catchFns": [
-      "ft-n01-0547",
-      "ft-n01-0550",
-      "ft-n01-0552",
-      "ft-n01-0554",
-      "ft-n01-0556",
-      "ft-n01-0559",
-      "ft-n01-0561",
-      "ft-n01-0563",
-      "ft-n01-0565"
+      "ft-n01-0564",
+      "ft-n01-0567",
+      "ft-n01-0569",
+      "ft-n01-0571",
+      "ft-n01-0573",
+      "ft-n01-0576",
+      "ft-n01-0578",
+      "ft-n01-0580",
+      "ft-n01-0582"
     ],
     "_key": "overview"
   },
@@ -313,9 +313,9 @@
       "ft-s03-0277",
       "ft-h01-0281",
       "ft-h01-0283",
-      "ft-z01-0569",
-      "ft-z01-0571",
-      "ft-z01-0573"
+      "ft-z01-0586",
+      "ft-z01-0588",
+      "ft-z01-0590"
     ],
     "_key": "msh"
   },
@@ -355,7 +355,7 @@
     "type": "tab",
     "label": "FT Embedded Server and Events",
     "info": "",
-    "_y": 1920,
+    "_y": 2280,
     "_catchFns": [
       "ft-sv01-0354",
       "ft-sv01-0355",
@@ -385,8 +385,14 @@
       "ft-sv10-0423",
       "ft-sv10-0424",
       "ft-sv10-0426",
-      "ft-sv11-0431",
-      "ft-sv11-0432"
+      "ft-sv12-0431",
+      "ft-sv12-0432",
+      "ft-sv12-0435",
+      "ft-sv13-0440",
+      "ft-sv13-0441",
+      "ft-sv13-0443",
+      "ft-sv11-0448",
+      "ft-sv11-0449"
     ],
     "_key": "server"
   },
@@ -397,18 +403,18 @@
     "info": "",
     "_y": 1020,
     "_catchFns": [
-      "ft-au01-0437",
-      "ft-au01-0439",
-      "ft-au02-0443",
-      "ft-au02-0445",
-      "ft-au03-0449",
-      "ft-au03-0451",
-      "ft-sec01-0455",
-      "ft-sec01-0457",
-      "ft-sec02-0461",
-      "ft-sec02-0463",
-      "ft-sec03-0467",
-      "ft-sec03-0469"
+      "ft-au01-0454",
+      "ft-au01-0456",
+      "ft-au02-0460",
+      "ft-au02-0462",
+      "ft-au03-0466",
+      "ft-au03-0468",
+      "ft-sec01-0472",
+      "ft-sec01-0474",
+      "ft-sec02-0478",
+      "ft-sec02-0480",
+      "ft-sec03-0484",
+      "ft-sec03-0486"
     ],
     "_key": "sec"
   },
@@ -419,29 +425,29 @@
     "info": "",
     "_y": 1570,
     "_catchFns": [
-      "ft-p01-0473",
-      "ft-p01-0476",
-      "ft-p02-0480",
-      "ft-p02-0483",
-      "ft-p03-0487",
-      "ft-p03-0490",
-      "ft-p04-0494",
-      "ft-p04-0498",
-      "ft-p05-0502",
-      "ft-p05-0505",
-      "ft-p06-0509",
-      "ft-p06-0512",
-      "ft-p07-0516",
-      "ft-p07-0520",
-      "ft-p07-0521",
-      "ft-p07-0523",
-      "ft-p08-0527",
-      "ft-p08-0531",
-      "ft-p08-0532",
-      "ft-p08-0534",
-      "ft-p09-0538",
-      "ft-p09-0541",
-      "ft-p09-0543"
+      "ft-p01-0490",
+      "ft-p01-0493",
+      "ft-p02-0497",
+      "ft-p02-0500",
+      "ft-p03-0504",
+      "ft-p03-0507",
+      "ft-p04-0511",
+      "ft-p04-0515",
+      "ft-p05-0519",
+      "ft-p05-0522",
+      "ft-p06-0526",
+      "ft-p06-0529",
+      "ft-p07-0533",
+      "ft-p07-0537",
+      "ft-p07-0538",
+      "ft-p07-0540",
+      "ft-p08-0544",
+      "ft-p08-0548",
+      "ft-p08-0549",
+      "ft-p08-0551",
+      "ft-p09-0555",
+      "ft-p09-0558",
+      "ft-p09-0560"
     ],
     "_key": "pubsub"
   },
@@ -6577,7 +6583,50 @@
     "y": 90,
     "wires": [
       [
+        "ft-srv-reply"
+      ],
+      [
+        "ft-srv-activity"
+      ]
+    ]
+  },
+  {
+    "id": "ft-srv-reply",
+    "type": "function",
+    "z": "ft-tab-server",
+    "name": "not methodResult",
+    "func": "return msg.command === 'methodResult' ? null : msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 560,
+    "y": 60,
+    "wires": [
+      [
         "ft-srv-out"
+      ]
+    ]
+  },
+  {
+    "id": "ft-srv-activity",
+    "type": "function",
+    "z": "ft-tab-server",
+    "name": "client writes and calls",
+    "func": "if (msg.topic === 'write') {\n  const writes = global.get('ft_srv_writes') || [];\n  writes.push({ nodeId: msg.nodeId, payload: msg.payload, dataType: msg.dataType, user: msg.user });\n  global.set('ft_srv_writes', writes.slice(-50));\n  return null;\n}\nif (msg.topic === 'call' && msg.callId && msg.methodName === 'Add') {\n  msg.payload = msg.payload[0] + msg.payload[1];\n  return msg;\n}\nreturn null;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 560,
+    "y": 130,
+    "wires": [
+      [
+        "ft-srv"
       ]
     ]
   },
@@ -6588,8 +6637,8 @@
     "name": "server reply",
     "mode": "return",
     "links": [],
-    "x": 600,
-    "y": 90
+    "x": 780,
+    "y": 60
   },
   {
     "id": "ft-sv01-0351",
@@ -6599,7 +6648,7 @@
     "info": "",
     "wires": [],
     "x": 120,
-    "y": 160
+    "y": 200
   },
   {
     "id": "ft-sv01-0352",
@@ -6613,7 +6662,7 @@
       ]
     ],
     "x": 75,
-    "y": 210
+    "y": 250
   },
   {
     "id": "ft-sv01-0354",
@@ -6636,7 +6685,7 @@
       ]
     ],
     "x": 200,
-    "y": 210
+    "y": 250
   },
   {
     "id": "ft-sv01-0355",
@@ -6656,7 +6705,7 @@
       ]
     ],
     "x": 360,
-    "y": 210
+    "y": 250
   },
   {
     "id": "ft-sv01-0356",
@@ -6674,7 +6723,7 @@
       ]
     ],
     "x": 564,
-    "y": 210
+    "y": 250
   },
   {
     "id": "ft-sv01-0353",
@@ -6684,7 +6733,7 @@
     "mode": "return",
     "links": [],
     "x": 733,
-    "y": 210
+    "y": 250
   },
   {
     "id": "ft-sv02-0357",
@@ -6694,7 +6743,7 @@
     "info": "",
     "wires": [],
     "x": 135,
-    "y": 320
+    "y": 360
   },
   {
     "id": "ft-sv02-0358",
@@ -6708,7 +6757,7 @@
       ]
     ],
     "x": 75,
-    "y": 370
+    "y": 410
   },
   {
     "id": "ft-sv02-0360",
@@ -6731,7 +6780,7 @@
       ]
     ],
     "x": 200,
-    "y": 370
+    "y": 410
   },
   {
     "id": "ft-sv02-0361",
@@ -6751,7 +6800,7 @@
       ]
     ],
     "x": 360,
-    "y": 370
+    "y": 410
   },
   {
     "id": "ft-sv02-0362",
@@ -6769,7 +6818,7 @@
       ]
     ],
     "x": 564,
-    "y": 370
+    "y": 410
   },
   {
     "id": "ft-sv02-0359",
@@ -6779,7 +6828,7 @@
     "mode": "return",
     "links": [],
     "x": 733,
-    "y": 370
+    "y": 410
   },
   {
     "id": "ft-sv03-0363",
@@ -6789,7 +6838,7 @@
     "info": "",
     "wires": [],
     "x": 105,
-    "y": 480
+    "y": 520
   },
   {
     "id": "ft-sv03-0364",
@@ -6803,7 +6852,7 @@
       ]
     ],
     "x": 75,
-    "y": 530
+    "y": 570
   },
   {
     "id": "ft-sv03-0366",
@@ -6826,7 +6875,7 @@
       ]
     ],
     "x": 200,
-    "y": 530
+    "y": 570
   },
   {
     "id": "ft-sv03-0367",
@@ -6846,7 +6895,7 @@
       ]
     ],
     "x": 360,
-    "y": 530
+    "y": 570
   },
   {
     "id": "ft-sv03-0368",
@@ -6864,7 +6913,7 @@
       ]
     ],
     "x": 564,
-    "y": 530
+    "y": 570
   },
   {
     "id": "ft-sv03-0365",
@@ -6874,7 +6923,7 @@
     "mode": "return",
     "links": [],
     "x": 733,
-    "y": 530
+    "y": 570
   },
   {
     "id": "ft-sv04-0369",
@@ -6884,7 +6933,7 @@
     "info": "",
     "wires": [],
     "x": 270,
-    "y": 640
+    "y": 680
   },
   {
     "id": "ft-sv04-0370",
@@ -6898,7 +6947,7 @@
       ]
     ],
     "x": 75,
-    "y": 690
+    "y": 730
   },
   {
     "id": "ft-sv04-0372",
@@ -6921,7 +6970,7 @@
       ]
     ],
     "x": 200,
-    "y": 690
+    "y": 730
   },
   {
     "id": "ft-sv04-0373",
@@ -6944,7 +6993,7 @@
       ]
     ],
     "x": 360,
-    "y": 690
+    "y": 730
   },
   {
     "id": "ft-sv04-0374",
@@ -6967,7 +7016,7 @@
       ]
     ],
     "x": 526,
-    "y": 690
+    "y": 730
   },
   {
     "id": "ft-sv04-0375",
@@ -6991,7 +7040,7 @@
       ]
     ],
     "x": 691,
-    "y": 690
+    "y": 730
   },
   {
     "id": "ft-sv04-0376",
@@ -7011,7 +7060,7 @@
       ]
     ],
     "x": 851,
-    "y": 690
+    "y": 730
   },
   {
     "id": "ft-sv04-0377",
@@ -7029,7 +7078,7 @@
       ]
     ],
     "x": 1055,
-    "y": 690
+    "y": 730
   },
   {
     "id": "ft-sv04-0378",
@@ -7047,7 +7096,7 @@
       ]
     ],
     "x": 1302,
-    "y": 690
+    "y": 730
   },
   {
     "id": "ft-sv04-0371",
@@ -7057,7 +7106,7 @@
     "mode": "return",
     "links": [],
     "x": 1471,
-    "y": 690
+    "y": 730
   },
   {
     "id": "ft-sv05-0379",
@@ -7067,7 +7116,7 @@
     "info": "",
     "wires": [],
     "x": 228.75,
-    "y": 800
+    "y": 840
   },
   {
     "id": "ft-sv05-0380",
@@ -7081,7 +7130,7 @@
       ]
     ],
     "x": 75,
-    "y": 850
+    "y": 890
   },
   {
     "id": "ft-sv05-0382",
@@ -7104,7 +7153,7 @@
       ]
     ],
     "x": 200,
-    "y": 850
+    "y": 890
   },
   {
     "id": "ft-sv05-0383",
@@ -7127,7 +7176,7 @@
       ]
     ],
     "x": 366,
-    "y": 850
+    "y": 890
   },
   {
     "id": "ft-sv05-0384",
@@ -7151,7 +7200,7 @@
       ]
     ],
     "x": 531,
-    "y": 850
+    "y": 890
   },
   {
     "id": "ft-sv05-0385",
@@ -7171,7 +7220,7 @@
       ]
     ],
     "x": 691,
-    "y": 850
+    "y": 890
   },
   {
     "id": "ft-sv05-0386",
@@ -7189,7 +7238,7 @@
       ]
     ],
     "x": 895,
-    "y": 850
+    "y": 890
   },
   {
     "id": "ft-sv05-0381",
@@ -7199,7 +7248,7 @@
     "mode": "return",
     "links": [],
     "x": 1064,
-    "y": 850
+    "y": 890
   },
   {
     "id": "ft-sv06-0387",
@@ -7209,7 +7258,7 @@
     "info": "",
     "wires": [],
     "x": 251.25,
-    "y": 960
+    "y": 1000
   },
   {
     "id": "ft-sv06-0388",
@@ -7223,7 +7272,7 @@
       ]
     ],
     "x": 75,
-    "y": 1010
+    "y": 1050
   },
   {
     "id": "ft-sv06-0390",
@@ -7246,7 +7295,7 @@
       ]
     ],
     "x": 200,
-    "y": 1010
+    "y": 1050
   },
   {
     "id": "ft-sv06-0391",
@@ -7269,7 +7318,7 @@
       ]
     ],
     "x": 370,
-    "y": 1010
+    "y": 1050
   },
   {
     "id": "ft-sv06-0392",
@@ -7293,7 +7342,7 @@
       ]
     ],
     "x": 541,
-    "y": 1010
+    "y": 1050
   },
   {
     "id": "ft-sv06-0393",
@@ -7316,7 +7365,7 @@
       ]
     ],
     "x": 708,
-    "y": 1010
+    "y": 1050
   },
   {
     "id": "ft-sv06-0394",
@@ -7340,7 +7389,7 @@
       ]
     ],
     "x": 873,
-    "y": 1010
+    "y": 1050
   },
   {
     "id": "ft-sv06-0395",
@@ -7360,7 +7409,7 @@
       ]
     ],
     "x": 1033,
-    "y": 1010
+    "y": 1050
   },
   {
     "id": "ft-sv06-0396",
@@ -7378,7 +7427,7 @@
       ]
     ],
     "x": 1237,
-    "y": 1010
+    "y": 1050
   },
   {
     "id": "ft-sv06-0389",
@@ -7388,7 +7437,7 @@
     "mode": "return",
     "links": [],
     "x": 1406,
-    "y": 1010
+    "y": 1050
   },
   {
     "id": "ft-sv07-0397",
@@ -7398,7 +7447,7 @@
     "info": "",
     "wires": [],
     "x": 243.75,
-    "y": 1120
+    "y": 1160
   },
   {
     "id": "ft-sv07-0398",
@@ -7412,7 +7461,7 @@
       ]
     ],
     "x": 75,
-    "y": 1170
+    "y": 1210
   },
   {
     "id": "ft-sv07-0400",
@@ -7435,7 +7484,7 @@
       ]
     ],
     "x": 200,
-    "y": 1170
+    "y": 1210
   },
   {
     "id": "ft-sv07-0401",
@@ -7458,7 +7507,7 @@
       ]
     ],
     "x": 366,
-    "y": 1170
+    "y": 1210
   },
   {
     "id": "ft-sv07-0402",
@@ -7482,7 +7531,7 @@
       ]
     ],
     "x": 537,
-    "y": 1170
+    "y": 1210
   },
   {
     "id": "ft-sv07-0403",
@@ -7502,7 +7551,7 @@
       ]
     ],
     "x": 702,
-    "y": 1170
+    "y": 1210
   },
   {
     "id": "ft-sv07-0404",
@@ -7520,7 +7569,7 @@
       ]
     ],
     "x": 906,
-    "y": 1170
+    "y": 1210
   },
   {
     "id": "ft-sv07-0399",
@@ -7530,7 +7579,7 @@
     "mode": "return",
     "links": [],
     "x": 1075,
-    "y": 1170
+    "y": 1210
   },
   {
     "id": "ft-sv08-0405",
@@ -7540,7 +7589,7 @@
     "info": "",
     "wires": [],
     "x": 277.5,
-    "y": 1280
+    "y": 1320
   },
   {
     "id": "ft-sv08-0406",
@@ -7554,7 +7603,7 @@
       ]
     ],
     "x": 75,
-    "y": 1330
+    "y": 1370
   },
   {
     "id": "ft-sv08-0408",
@@ -7577,7 +7626,7 @@
       ]
     ],
     "x": 200,
-    "y": 1330
+    "y": 1370
   },
   {
     "id": "ft-sv08-0409",
@@ -7597,7 +7646,7 @@
       ]
     ],
     "x": 360,
-    "y": 1330
+    "y": 1370
   },
   {
     "id": "ft-sv08-0410",
@@ -7615,7 +7664,7 @@
       ]
     ],
     "x": 564,
-    "y": 1330
+    "y": 1370
   },
   {
     "id": "ft-sv08-0407",
@@ -7625,7 +7674,7 @@
     "mode": "return",
     "links": [],
     "x": 733,
-    "y": 1330
+    "y": 1370
   },
   {
     "id": "ft-sv09-0411",
@@ -7635,7 +7684,7 @@
     "info": "",
     "wires": [],
     "x": 288.75,
-    "y": 1440
+    "y": 1480
   },
   {
     "id": "ft-sv09-0412",
@@ -7649,7 +7698,7 @@
       ]
     ],
     "x": 75,
-    "y": 1490
+    "y": 1530
   },
   {
     "id": "ft-sv09-0414",
@@ -7672,7 +7721,7 @@
       ]
     ],
     "x": 200,
-    "y": 1490
+    "y": 1530
   },
   {
     "id": "ft-sv09-0415",
@@ -7688,7 +7737,7 @@
       ]
     ],
     "x": 408,
-    "y": 1490
+    "y": 1530
   },
   {
     "id": "ft-sv09-0416",
@@ -7714,7 +7763,7 @@
       ]
     ],
     "x": 616,
-    "y": 1490
+    "y": 1530
   },
   {
     "id": "ft-sv09-0417",
@@ -7739,7 +7788,7 @@
       ]
     ],
     "x": 807,
-    "y": 1490
+    "y": 1530
   },
   {
     "id": "ft-sv09-0418",
@@ -7762,7 +7811,7 @@
       ]
     ],
     "x": 999,
-    "y": 1490
+    "y": 1530
   },
   {
     "id": "ft-sv09-0419",
@@ -7778,7 +7827,7 @@
       []
     ],
     "x": 1204,
-    "y": 1490
+    "y": 1530
   },
   {
     "id": "ft-sv09-0413",
@@ -7788,7 +7837,7 @@
     "mode": "return",
     "links": [],
     "x": 1373,
-    "y": 1490
+    "y": 1530
   },
   {
     "id": "ft-sv10-0420",
@@ -7798,7 +7847,7 @@
     "info": "",
     "wires": [],
     "x": 232.5,
-    "y": 1600
+    "y": 1640
   },
   {
     "id": "ft-sv10-0421",
@@ -7812,7 +7861,7 @@
       ]
     ],
     "x": 75,
-    "y": 1650
+    "y": 1690
   },
   {
     "id": "ft-sv10-0423",
@@ -7835,7 +7884,7 @@
       ]
     ],
     "x": 200,
-    "y": 1650
+    "y": 1690
   },
   {
     "id": "ft-sv10-0424",
@@ -7858,7 +7907,7 @@
       ]
     ],
     "x": 366,
-    "y": 1650
+    "y": 1690
   },
   {
     "id": "ft-sv10-0425",
@@ -7882,7 +7931,7 @@
       ]
     ],
     "x": 531,
-    "y": 1650
+    "y": 1690
   },
   {
     "id": "ft-sv10-0426",
@@ -7902,7 +7951,7 @@
       ]
     ],
     "x": 691,
-    "y": 1650
+    "y": 1690
   },
   {
     "id": "ft-sv10-0427",
@@ -7920,7 +7969,7 @@
       ]
     ],
     "x": 895,
-    "y": 1650
+    "y": 1690
   },
   {
     "id": "ft-sv10-0422",
@@ -7930,34 +7979,343 @@
     "mode": "return",
     "links": [],
     "x": 1064,
-    "y": 1650
+    "y": 1690
   },
   {
-    "id": "ft-sv11-0428",
+    "id": "ft-sv12-0428",
+    "type": "comment",
+    "z": "ft-tab-server",
+    "name": "SV12 - a client write reaches the flow on the server's second output",
+    "info": "",
+    "wires": [],
+    "x": 300,
+    "y": 1800
+  },
+  {
+    "id": "ft-sv12-0429",
+    "type": "link in",
+    "z": "ft-tab-server",
+    "name": "FT SV12",
+    "links": [],
+    "wires": [
+      [
+        "ft-sv12-0431"
+      ]
+    ],
+    "x": 75,
+    "y": 1850
+  },
+  {
+    "id": "ft-sv12-0431",
+    "z": "ft-tab-server",
+    "type": "function",
+    "name": "prep",
+    "func": "// Generated by test/functional/build-flow.js\nconst TEST_ID = \"SV12\";\nconst errs = msg && Array.isArray(msg.ftErrs) ? msg.ftErrs.slice() : [];\nconst tmp = global.get(\"ft_tmp\") || {};\nconst run = global.get(\"ft_run\") || \"0\";\nfunction isActive() {\n  return global.get(\"ft_active\") === TEST_ID;\n}\nfunction check(cond, label) {\n  if (!cond) errs.push(label);\n}\nfunction eq(label, got, want) {\n  if (got !== want) {\n    errs.push(label + \": expected \" + JSON.stringify(want) + \", got \" + JSON.stringify(got));\n  }\n}\nfunction near(label, got, want, tol) {\n  if (typeof got !== \"number\" || Math.abs(got - want) > (tol || 1e-9)) {\n    errs.push(label + \": expected \" + want + \", got \" + JSON.stringify(got));\n  }\n}\nfunction good(label, statusCode) {\n  if (!String(statusCode).startsWith(\"Good\")) {\n    errs.push(label + \": status \" + statusCode);\n  }\n}\nfunction errText(m) {\n  const e = m && m.error;\n  if (!e) return \"\";\n  return typeof e === \"string\" ? e : String(e.message || JSON.stringify(e));\n}\nfunction carry(obj) {\n  obj.ftErrs = errs;\n  return obj;\n}\nfunction finish(detail) {\n  if (!isActive()) return null;\n  global.set(\"ft_active\", TEST_ID + \":done\");\n  return {\n    _linkSource: global.get(\"ft_link\"),\n    ft: {\n      id: TEST_ID,\n      ok: errs.length === 0,\n      detail: errs.length ? errs.join(\"; \") : detail || \"\",\n    },\n  };\n}\nfunction fail(reason) {\n  errs.push(reason);\n  return finish();\n}\n// A finished result always leaves through the last output, which is\n// wired to the test's return link. The other outputs route messages.\nfunction __route(out, routes) {\n  const res = new Array(routes + 1).fill(null);\n  (Array.isArray(out) ? out : [out]).forEach((m, i) => {\n    if (m == null) return;\n    if (m.ft) res[routes] = m;\n    else if (i < routes) res[i] = m;\n  });\n  return res;\n}\n// --- Test code ---\nglobal.set(\"ft_link\", msg._linkSource);\nObject.keys(tmp).forEach((k) => delete tmp[k]);\nglobal.set(\"ft_tmp\", tmp);\nconst __out = (function () {\nconst sv = global.get('ft_sv');\nsv.level = sv.obj + '.Level';\nglobal.set('ft_srv_writes', []);\nreturn { command: 'addVariable', variableName: 'Level', parentNodeId: sv.obj, nodeId: sv.level, datatype: 'Double', initialValue: 0 };\n})();\nreturn __route(__out, 1);\n",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "wires": [
+      [
+        "ft-sv12-0436"
+      ],
+      [
+        "ft-sv12-0430"
+      ]
+    ],
+    "x": 200,
+    "y": 1850
+  },
+  {
+    "id": "ft-sv12-0432",
+    "z": "ft-tab-server",
+    "type": "function",
+    "name": "toWrite",
+    "func": "// Generated by test/functional/build-flow.js\nconst TEST_ID = \"SV12\";\nconst errs = msg && Array.isArray(msg.ftErrs) ? msg.ftErrs.slice() : [];\nconst tmp = global.get(\"ft_tmp\") || {};\nconst run = global.get(\"ft_run\") || \"0\";\nfunction isActive() {\n  return global.get(\"ft_active\") === TEST_ID;\n}\nfunction check(cond, label) {\n  if (!cond) errs.push(label);\n}\nfunction eq(label, got, want) {\n  if (got !== want) {\n    errs.push(label + \": expected \" + JSON.stringify(want) + \", got \" + JSON.stringify(got));\n  }\n}\nfunction near(label, got, want, tol) {\n  if (typeof got !== \"number\" || Math.abs(got - want) > (tol || 1e-9)) {\n    errs.push(label + \": expected \" + want + \", got \" + JSON.stringify(got));\n  }\n}\nfunction good(label, statusCode) {\n  if (!String(statusCode).startsWith(\"Good\")) {\n    errs.push(label + \": status \" + statusCode);\n  }\n}\nfunction errText(m) {\n  const e = m && m.error;\n  if (!e) return \"\";\n  return typeof e === \"string\" ? e : String(e.message || JSON.stringify(e));\n}\nfunction carry(obj) {\n  obj.ftErrs = errs;\n  return obj;\n}\nfunction finish(detail) {\n  if (!isActive()) return null;\n  global.set(\"ft_active\", TEST_ID + \":done\");\n  return {\n    _linkSource: global.get(\"ft_link\"),\n    ft: {\n      id: TEST_ID,\n      ok: errs.length === 0,\n      detail: errs.length ? errs.join(\"; \") : detail || \"\",\n    },\n  };\n}\nfunction fail(reason) {\n  errs.push(reason);\n  return finish();\n}\n// A finished result always leaves through the last output, which is\n// wired to the test's return link. The other outputs route messages.\nfunction __route(out, routes) {\n  const res = new Array(routes + 1).fill(null);\n  (Array.isArray(out) ? out : [out]).forEach((m, i) => {\n    if (m == null) return;\n    if (m.ft) res[routes] = m;\n    else if (i < routes) res[i] = m;\n  });\n  return res;\n}\n// --- Test code ---\nconst __out = (function () {\nif (msg.error) return fail(\"unexpected error: \" + errText(msg));\nreturn carry({ topic: global.get('ft_sv').level, operation: 'write', payload: 77.25, datatype: 'Double' });\n})();\nreturn __route(__out, 1);\n",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "wires": [
+      [
+        "ft-sv12-0433"
+      ],
+      [
+        "ft-sv12-0430"
+      ]
+    ],
+    "x": 370,
+    "y": 1850
+  },
+  {
+    "id": "ft-sv12-0433",
+    "z": "ft-tab-server",
+    "type": "opcua-client",
+    "name": "write",
+    "endpoint": "ft-ep-embed",
+    "defaultOperation": "write",
+    "applicationName": "Node-RED Function Test",
+    "maxReconnectAttempts": 3,
+    "reconnectDelay": 2000,
+    "retryAttempts": 0,
+    "maxOperationRetries": 1,
+    "retryBackoffMs": 100,
+    "verboseLog": false,
+    "autoConnect": false,
+    "unwrapSingle": false,
+    "wires": [
+      [
+        "ft-sv12-0434"
+      ]
+    ],
+    "x": 541,
+    "y": 1850
+  },
+  {
+    "id": "ft-sv12-0434",
+    "z": "ft-tab-server",
+    "type": "delay",
+    "name": "wait 300 ms",
+    "pauseType": "delay",
+    "timeout": "300",
+    "timeoutUnits": "milliseconds",
+    "rate": "1",
+    "nbRateUnits": "1",
+    "rateUnits": "second",
+    "randomFirst": "1",
+    "randomLast": "5",
+    "randomUnits": "seconds",
+    "drop": false,
+    "allowrate": false,
+    "outputs": 1,
+    "wires": [
+      [
+        "ft-sv12-0435"
+      ]
+    ],
+    "x": 729,
+    "y": 1850
+  },
+  {
+    "id": "ft-sv12-0435",
+    "z": "ft-tab-server",
+    "type": "function",
+    "name": "chk",
+    "func": "// Generated by test/functional/build-flow.js\nconst TEST_ID = \"SV12\";\nconst errs = msg && Array.isArray(msg.ftErrs) ? msg.ftErrs.slice() : [];\nconst tmp = global.get(\"ft_tmp\") || {};\nconst run = global.get(\"ft_run\") || \"0\";\nfunction isActive() {\n  return global.get(\"ft_active\") === TEST_ID;\n}\nfunction check(cond, label) {\n  if (!cond) errs.push(label);\n}\nfunction eq(label, got, want) {\n  if (got !== want) {\n    errs.push(label + \": expected \" + JSON.stringify(want) + \", got \" + JSON.stringify(got));\n  }\n}\nfunction near(label, got, want, tol) {\n  if (typeof got !== \"number\" || Math.abs(got - want) > (tol || 1e-9)) {\n    errs.push(label + \": expected \" + want + \", got \" + JSON.stringify(got));\n  }\n}\nfunction good(label, statusCode) {\n  if (!String(statusCode).startsWith(\"Good\")) {\n    errs.push(label + \": status \" + statusCode);\n  }\n}\nfunction errText(m) {\n  const e = m && m.error;\n  if (!e) return \"\";\n  return typeof e === \"string\" ? e : String(e.message || JSON.stringify(e));\n}\nfunction carry(obj) {\n  obj.ftErrs = errs;\n  return obj;\n}\nfunction finish(detail) {\n  if (!isActive()) return null;\n  global.set(\"ft_active\", TEST_ID + \":done\");\n  return {\n    _linkSource: global.get(\"ft_link\"),\n    ft: {\n      id: TEST_ID,\n      ok: errs.length === 0,\n      detail: errs.length ? errs.join(\"; \") : detail || \"\",\n    },\n  };\n}\nfunction fail(reason) {\n  errs.push(reason);\n  return finish();\n}\n// A finished result always leaves through the last output, which is\n// wired to the test's return link. The other outputs route messages.\nfunction __route(out, routes) {\n  const res = new Array(routes + 1).fill(null);\n  (Array.isArray(out) ? out : [out]).forEach((m, i) => {\n    if (m == null) return;\n    if (m.ft) res[routes] = m;\n    else if (i < routes) res[i] = m;\n  });\n  return res;\n}\n// --- Test code ---\nconst __out = (function () {\nif (msg.error) return fail(\"unexpected error: \" + errText(msg));\ngood('write', msg.statusCode);\nconst level = global.get('ft_sv').level;\nconst w = (global.get('ft_srv_writes') || []).find((e) => e.nodeId === level);\ncheck(!!w, 'no write event for ' + level);\nnear('payload', w.payload, 77.25);\neq('dataType', w.dataType, 'Double');\neq('user', w.user, 'anonymous');\nreturn finish();\n})();\nreturn __route(__out, 0);\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "wires": [
+      [
+        "ft-sv12-0430"
+      ]
+    ],
+    "x": 916,
+    "y": 1850
+  },
+  {
+    "id": "ft-sv12-0436",
+    "z": "ft-tab-server",
+    "type": "link call",
+    "name": "embedded server",
+    "links": [
+      "ft-srv-in"
+    ],
+    "linkType": "static",
+    "timeout": "10",
+    "wires": [
+      [
+        "ft-sv12-0432"
+      ]
+    ],
+    "x": 1119,
+    "y": 1850
+  },
+  {
+    "id": "ft-sv12-0430",
+    "type": "link out",
+    "z": "ft-tab-server",
+    "name": "SV12 result",
+    "mode": "return",
+    "links": [],
+    "x": 1288,
+    "y": 1850
+  },
+  {
+    "id": "ft-sv13-0437",
+    "type": "comment",
+    "z": "ft-tab-server",
+    "name": "SV13 - a method call answered by the flow (msg.handler flow)",
+    "info": "",
+    "wires": [],
+    "x": 270,
+    "y": 1960
+  },
+  {
+    "id": "ft-sv13-0438",
+    "type": "link in",
+    "z": "ft-tab-server",
+    "name": "FT SV13",
+    "links": [],
+    "wires": [
+      [
+        "ft-sv13-0440"
+      ]
+    ],
+    "x": 75,
+    "y": 2010
+  },
+  {
+    "id": "ft-sv13-0440",
+    "z": "ft-tab-server",
+    "type": "function",
+    "name": "prep",
+    "func": "// Generated by test/functional/build-flow.js\nconst TEST_ID = \"SV13\";\nconst errs = msg && Array.isArray(msg.ftErrs) ? msg.ftErrs.slice() : [];\nconst tmp = global.get(\"ft_tmp\") || {};\nconst run = global.get(\"ft_run\") || \"0\";\nfunction isActive() {\n  return global.get(\"ft_active\") === TEST_ID;\n}\nfunction check(cond, label) {\n  if (!cond) errs.push(label);\n}\nfunction eq(label, got, want) {\n  if (got !== want) {\n    errs.push(label + \": expected \" + JSON.stringify(want) + \", got \" + JSON.stringify(got));\n  }\n}\nfunction near(label, got, want, tol) {\n  if (typeof got !== \"number\" || Math.abs(got - want) > (tol || 1e-9)) {\n    errs.push(label + \": expected \" + want + \", got \" + JSON.stringify(got));\n  }\n}\nfunction good(label, statusCode) {\n  if (!String(statusCode).startsWith(\"Good\")) {\n    errs.push(label + \": status \" + statusCode);\n  }\n}\nfunction errText(m) {\n  const e = m && m.error;\n  if (!e) return \"\";\n  return typeof e === \"string\" ? e : String(e.message || JSON.stringify(e));\n}\nfunction carry(obj) {\n  obj.ftErrs = errs;\n  return obj;\n}\nfunction finish(detail) {\n  if (!isActive()) return null;\n  global.set(\"ft_active\", TEST_ID + \":done\");\n  return {\n    _linkSource: global.get(\"ft_link\"),\n    ft: {\n      id: TEST_ID,\n      ok: errs.length === 0,\n      detail: errs.length ? errs.join(\"; \") : detail || \"\",\n    },\n  };\n}\nfunction fail(reason) {\n  errs.push(reason);\n  return finish();\n}\n// A finished result always leaves through the last output, which is\n// wired to the test's return link. The other outputs route messages.\nfunction __route(out, routes) {\n  const res = new Array(routes + 1).fill(null);\n  (Array.isArray(out) ? out : [out]).forEach((m, i) => {\n    if (m == null) return;\n    if (m.ft) res[routes] = m;\n    else if (i < routes) res[i] = m;\n  });\n  return res;\n}\n// --- Test code ---\nglobal.set(\"ft_link\", msg._linkSource);\nObject.keys(tmp).forEach((k) => delete tmp[k]);\nglobal.set(\"ft_tmp\", tmp);\nconst __out = (function () {\nconst sv = global.get('ft_sv');\nsv.add = sv.obj + '.Add';\nreturn { command: 'addMethod', methodName: 'Add', parentNodeId: sv.obj, nodeId: sv.add, handler: 'flow',\n  inputArguments: [{ name: 'a', dataType: 'Double' }, { name: 'b', dataType: 'Double' }],\n  outputArguments: [{ name: 'sum', dataType: 'Double' }] };\n})();\nreturn __route(__out, 1);\n",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "wires": [
+      [
+        "ft-sv13-0444"
+      ],
+      [
+        "ft-sv13-0439"
+      ]
+    ],
+    "x": 200,
+    "y": 2010
+  },
+  {
+    "id": "ft-sv13-0441",
+    "z": "ft-tab-server",
+    "type": "function",
+    "name": "toCall",
+    "func": "// Generated by test/functional/build-flow.js\nconst TEST_ID = \"SV13\";\nconst errs = msg && Array.isArray(msg.ftErrs) ? msg.ftErrs.slice() : [];\nconst tmp = global.get(\"ft_tmp\") || {};\nconst run = global.get(\"ft_run\") || \"0\";\nfunction isActive() {\n  return global.get(\"ft_active\") === TEST_ID;\n}\nfunction check(cond, label) {\n  if (!cond) errs.push(label);\n}\nfunction eq(label, got, want) {\n  if (got !== want) {\n    errs.push(label + \": expected \" + JSON.stringify(want) + \", got \" + JSON.stringify(got));\n  }\n}\nfunction near(label, got, want, tol) {\n  if (typeof got !== \"number\" || Math.abs(got - want) > (tol || 1e-9)) {\n    errs.push(label + \": expected \" + want + \", got \" + JSON.stringify(got));\n  }\n}\nfunction good(label, statusCode) {\n  if (!String(statusCode).startsWith(\"Good\")) {\n    errs.push(label + \": status \" + statusCode);\n  }\n}\nfunction errText(m) {\n  const e = m && m.error;\n  if (!e) return \"\";\n  return typeof e === \"string\" ? e : String(e.message || JSON.stringify(e));\n}\nfunction carry(obj) {\n  obj.ftErrs = errs;\n  return obj;\n}\nfunction finish(detail) {\n  if (!isActive()) return null;\n  global.set(\"ft_active\", TEST_ID + \":done\");\n  return {\n    _linkSource: global.get(\"ft_link\"),\n    ft: {\n      id: TEST_ID,\n      ok: errs.length === 0,\n      detail: errs.length ? errs.join(\"; \") : detail || \"\",\n    },\n  };\n}\nfunction fail(reason) {\n  errs.push(reason);\n  return finish();\n}\n// A finished result always leaves through the last output, which is\n// wired to the test's return link. The other outputs route messages.\nfunction __route(out, routes) {\n  const res = new Array(routes + 1).fill(null);\n  (Array.isArray(out) ? out : [out]).forEach((m, i) => {\n    if (m == null) return;\n    if (m.ft) res[routes] = m;\n    else if (i < routes) res[i] = m;\n  });\n  return res;\n}\n// --- Test code ---\nconst __out = (function () {\nif (msg.error) return fail(\"unexpected error: \" + errText(msg));\nconst sv = global.get('ft_sv');\neq('handler', msg.handler, 'flow');\nreturn carry({ operation: 'method', objectNodeId: sv.obj, methodNodeId: sv.add,\n  inputArguments: [{ dataType: 'Double', value: 2 }, { dataType: 'Double', value: 3.5 }] });\n})();\nreturn __route(__out, 1);\n",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "wires": [
+      [
+        "ft-sv13-0442"
+      ],
+      [
+        "ft-sv13-0439"
+      ]
+    ],
+    "x": 366,
+    "y": 2010
+  },
+  {
+    "id": "ft-sv13-0442",
+    "z": "ft-tab-server",
+    "type": "opcua-client",
+    "name": "method",
+    "endpoint": "ft-ep-embed",
+    "defaultOperation": "method",
+    "applicationName": "Node-RED Function Test",
+    "maxReconnectAttempts": 3,
+    "reconnectDelay": 2000,
+    "retryAttempts": 0,
+    "maxOperationRetries": 1,
+    "retryBackoffMs": 100,
+    "verboseLog": false,
+    "autoConnect": false,
+    "unwrapSingle": false,
+    "wires": [
+      [
+        "ft-sv13-0443"
+      ]
+    ],
+    "x": 537,
+    "y": 2010
+  },
+  {
+    "id": "ft-sv13-0443",
+    "z": "ft-tab-server",
+    "type": "function",
+    "name": "chk",
+    "func": "// Generated by test/functional/build-flow.js\nconst TEST_ID = \"SV13\";\nconst errs = msg && Array.isArray(msg.ftErrs) ? msg.ftErrs.slice() : [];\nconst tmp = global.get(\"ft_tmp\") || {};\nconst run = global.get(\"ft_run\") || \"0\";\nfunction isActive() {\n  return global.get(\"ft_active\") === TEST_ID;\n}\nfunction check(cond, label) {\n  if (!cond) errs.push(label);\n}\nfunction eq(label, got, want) {\n  if (got !== want) {\n    errs.push(label + \": expected \" + JSON.stringify(want) + \", got \" + JSON.stringify(got));\n  }\n}\nfunction near(label, got, want, tol) {\n  if (typeof got !== \"number\" || Math.abs(got - want) > (tol || 1e-9)) {\n    errs.push(label + \": expected \" + want + \", got \" + JSON.stringify(got));\n  }\n}\nfunction good(label, statusCode) {\n  if (!String(statusCode).startsWith(\"Good\")) {\n    errs.push(label + \": status \" + statusCode);\n  }\n}\nfunction errText(m) {\n  const e = m && m.error;\n  if (!e) return \"\";\n  return typeof e === \"string\" ? e : String(e.message || JSON.stringify(e));\n}\nfunction carry(obj) {\n  obj.ftErrs = errs;\n  return obj;\n}\nfunction finish(detail) {\n  if (!isActive()) return null;\n  global.set(\"ft_active\", TEST_ID + \":done\");\n  return {\n    _linkSource: global.get(\"ft_link\"),\n    ft: {\n      id: TEST_ID,\n      ok: errs.length === 0,\n      detail: errs.length ? errs.join(\"; \") : detail || \"\",\n    },\n  };\n}\nfunction fail(reason) {\n  errs.push(reason);\n  return finish();\n}\n// A finished result always leaves through the last output, which is\n// wired to the test's return link. The other outputs route messages.\nfunction __route(out, routes) {\n  const res = new Array(routes + 1).fill(null);\n  (Array.isArray(out) ? out : [out]).forEach((m, i) => {\n    if (m == null) return;\n    if (m.ft) res[routes] = m;\n    else if (i < routes) res[i] = m;\n  });\n  return res;\n}\n// --- Test code ---\nconst __out = (function () {\nif (msg.error) return fail(\"unexpected error: \" + errText(msg));\ngood('statusCode', msg.statusCode);\nnear('sum from the flow', msg.payload && msg.payload[0], 5.5);\nreturn finish();\n})();\nreturn __route(__out, 0);\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "wires": [
+      [
+        "ft-sv13-0439"
+      ]
+    ],
+    "x": 702,
+    "y": 2010
+  },
+  {
+    "id": "ft-sv13-0444",
+    "z": "ft-tab-server",
+    "type": "link call",
+    "name": "embedded server",
+    "links": [
+      "ft-srv-in"
+    ],
+    "linkType": "static",
+    "timeout": "10",
+    "wires": [
+      [
+        "ft-sv13-0441"
+      ]
+    ],
+    "x": 906,
+    "y": 2010
+  },
+  {
+    "id": "ft-sv13-0439",
+    "type": "link out",
+    "z": "ft-tab-server",
+    "name": "SV13 result",
+    "mode": "return",
+    "links": [],
+    "x": 1075,
+    "y": 2010
+  },
+  {
+    "id": "ft-sv11-0445",
     "type": "comment",
     "z": "ft-tab-server",
     "name": "SV11 - an unknown server command is rejected",
     "info": "",
     "wires": [],
     "x": 210,
-    "y": 1760
+    "y": 2120
   },
   {
-    "id": "ft-sv11-0429",
+    "id": "ft-sv11-0446",
     "type": "link in",
     "z": "ft-tab-server",
     "name": "FT SV11",
     "links": [],
     "wires": [
       [
-        "ft-sv11-0431"
+        "ft-sv11-0448"
       ]
     ],
     "x": 75,
-    "y": 1810
+    "y": 2170
   },
   {
-    "id": "ft-sv11-0431",
+    "id": "ft-sv11-0448",
     "z": "ft-tab-server",
     "type": "function",
     "name": "prep",
@@ -7970,17 +8328,17 @@
     "libs": [],
     "wires": [
       [
-        "ft-sv11-0433"
+        "ft-sv11-0450"
       ],
       [
-        "ft-sv11-0430"
+        "ft-sv11-0447"
       ]
     ],
     "x": 200,
-    "y": 1810
+    "y": 2170
   },
   {
-    "id": "ft-sv11-0432",
+    "id": "ft-sv11-0449",
     "z": "ft-tab-server",
     "type": "function",
     "name": "chk",
@@ -7993,14 +8351,14 @@
     "libs": [],
     "wires": [
       [
-        "ft-sv11-0430"
+        "ft-sv11-0447"
       ]
     ],
     "x": 360,
-    "y": 1810
+    "y": 2170
   },
   {
-    "id": "ft-sv11-0433",
+    "id": "ft-sv11-0450",
     "z": "ft-tab-server",
     "type": "link call",
     "name": "embedded server",
@@ -8011,24 +8369,24 @@
     "timeout": "10",
     "wires": [
       [
-        "ft-sv11-0432"
+        "ft-sv11-0449"
       ]
     ],
     "x": 564,
-    "y": 1810
+    "y": 2170
   },
   {
-    "id": "ft-sv11-0430",
+    "id": "ft-sv11-0447",
     "type": "link out",
     "z": "ft-tab-server",
     "name": "SV11 result",
     "mode": "return",
     "links": [],
     "x": 733,
-    "y": 1810
+    "y": 2170
   },
   {
-    "id": "ft-au01-0434",
+    "id": "ft-au01-0451",
     "type": "comment",
     "z": "ft-tab-sec",
     "name": "AU01 - username/password admin",
@@ -8038,21 +8396,21 @@
     "y": 60
   },
   {
-    "id": "ft-au01-0435",
+    "id": "ft-au01-0452",
     "type": "link in",
     "z": "ft-tab-sec",
     "name": "FT AU01",
     "links": [],
     "wires": [
       [
-        "ft-au01-0437"
+        "ft-au01-0454"
       ]
     ],
     "x": 75,
     "y": 110
   },
   {
-    "id": "ft-au01-0437",
+    "id": "ft-au01-0454",
     "z": "ft-tab-sec",
     "type": "function",
     "name": "prep",
@@ -8065,17 +8423,17 @@
     "libs": [],
     "wires": [
       [
-        "ft-au01-0438"
+        "ft-au01-0455"
       ],
       [
-        "ft-au01-0436"
+        "ft-au01-0453"
       ]
     ],
     "x": 200,
     "y": 110
   },
   {
-    "id": "ft-au01-0438",
+    "id": "ft-au01-0455",
     "z": "ft-tab-sec",
     "type": "opcua-client",
     "name": "read",
@@ -8092,14 +8450,14 @@
     "unwrapSingle": false,
     "wires": [
       [
-        "ft-au01-0439"
+        "ft-au01-0456"
       ]
     ],
     "x": 360,
     "y": 110
   },
   {
-    "id": "ft-au01-0439",
+    "id": "ft-au01-0456",
     "z": "ft-tab-sec",
     "type": "function",
     "name": "chk",
@@ -8112,14 +8470,14 @@
     "libs": [],
     "wires": [
       [
-        "ft-au01-0436"
+        "ft-au01-0453"
       ]
     ],
     "x": 520,
     "y": 110
   },
   {
-    "id": "ft-au01-0436",
+    "id": "ft-au01-0453",
     "type": "link out",
     "z": "ft-tab-sec",
     "name": "AU01 result",
@@ -8129,7 +8487,7 @@
     "y": 110
   },
   {
-    "id": "ft-au02-0440",
+    "id": "ft-au02-0457",
     "type": "comment",
     "z": "ft-tab-sec",
     "name": "AU02 - username/password operator",
@@ -8139,21 +8497,21 @@
     "y": 220
   },
   {
-    "id": "ft-au02-0441",
+    "id": "ft-au02-0458",
     "type": "link in",
     "z": "ft-tab-sec",
     "name": "FT AU02",
     "links": [],
     "wires": [
       [
-        "ft-au02-0443"
+        "ft-au02-0460"
       ]
     ],
     "x": 75,
     "y": 270
   },
   {
-    "id": "ft-au02-0443",
+    "id": "ft-au02-0460",
     "z": "ft-tab-sec",
     "type": "function",
     "name": "prep",
@@ -8166,17 +8524,17 @@
     "libs": [],
     "wires": [
       [
-        "ft-au02-0444"
+        "ft-au02-0461"
       ],
       [
-        "ft-au02-0442"
+        "ft-au02-0459"
       ]
     ],
     "x": 200,
     "y": 270
   },
   {
-    "id": "ft-au02-0444",
+    "id": "ft-au02-0461",
     "z": "ft-tab-sec",
     "type": "opcua-client",
     "name": "read",
@@ -8193,14 +8551,14 @@
     "unwrapSingle": false,
     "wires": [
       [
-        "ft-au02-0445"
+        "ft-au02-0462"
       ]
     ],
     "x": 360,
     "y": 270
   },
   {
-    "id": "ft-au02-0445",
+    "id": "ft-au02-0462",
     "z": "ft-tab-sec",
     "type": "function",
     "name": "chk",
@@ -8213,14 +8571,14 @@
     "libs": [],
     "wires": [
       [
-        "ft-au02-0442"
+        "ft-au02-0459"
       ]
     ],
     "x": 520,
     "y": 270
   },
   {
-    "id": "ft-au02-0442",
+    "id": "ft-au02-0459",
     "type": "link out",
     "z": "ft-tab-sec",
     "name": "AU02 result",
@@ -8230,7 +8588,7 @@
     "y": 270
   },
   {
-    "id": "ft-au03-0446",
+    "id": "ft-au03-0463",
     "type": "comment",
     "z": "ft-tab-sec",
     "name": "AU03 - a wrong password is refused",
@@ -8240,21 +8598,21 @@
     "y": 380
   },
   {
-    "id": "ft-au03-0447",
+    "id": "ft-au03-0464",
     "type": "link in",
     "z": "ft-tab-sec",
     "name": "FT AU03",
     "links": [],
     "wires": [
       [
-        "ft-au03-0449"
+        "ft-au03-0466"
       ]
     ],
     "x": 75,
     "y": 430
   },
   {
-    "id": "ft-au03-0449",
+    "id": "ft-au03-0466",
     "z": "ft-tab-sec",
     "type": "function",
     "name": "prep",
@@ -8267,17 +8625,17 @@
     "libs": [],
     "wires": [
       [
-        "ft-au03-0450"
+        "ft-au03-0467"
       ],
       [
-        "ft-au03-0448"
+        "ft-au03-0465"
       ]
     ],
     "x": 200,
     "y": 430
   },
   {
-    "id": "ft-au03-0450",
+    "id": "ft-au03-0467",
     "z": "ft-tab-sec",
     "type": "opcua-client",
     "name": "read",
@@ -8294,14 +8652,14 @@
     "unwrapSingle": false,
     "wires": [
       [
-        "ft-au03-0451"
+        "ft-au03-0468"
       ]
     ],
     "x": 360,
     "y": 430
   },
   {
-    "id": "ft-au03-0451",
+    "id": "ft-au03-0468",
     "z": "ft-tab-sec",
     "type": "function",
     "name": "chk",
@@ -8314,14 +8672,14 @@
     "libs": [],
     "wires": [
       [
-        "ft-au03-0448"
+        "ft-au03-0465"
       ]
     ],
     "x": 520,
     "y": 430
   },
   {
-    "id": "ft-au03-0448",
+    "id": "ft-au03-0465",
     "type": "link out",
     "z": "ft-tab-sec",
     "name": "AU03 result",
@@ -8331,7 +8689,7 @@
     "y": 430
   },
   {
-    "id": "ft-sec01-0452",
+    "id": "ft-sec01-0469",
     "type": "comment",
     "z": "ft-tab-sec",
     "name": "SEC01 - SignAndEncrypt with Basic256Sha256",
@@ -8341,21 +8699,21 @@
     "y": 540
   },
   {
-    "id": "ft-sec01-0453",
+    "id": "ft-sec01-0470",
     "type": "link in",
     "z": "ft-tab-sec",
     "name": "FT SEC01",
     "links": [],
     "wires": [
       [
-        "ft-sec01-0455"
+        "ft-sec01-0472"
       ]
     ],
     "x": 75,
     "y": 590
   },
   {
-    "id": "ft-sec01-0455",
+    "id": "ft-sec01-0472",
     "z": "ft-tab-sec",
     "type": "function",
     "name": "prep",
@@ -8368,17 +8726,17 @@
     "libs": [],
     "wires": [
       [
-        "ft-sec01-0456"
+        "ft-sec01-0473"
       ],
       [
-        "ft-sec01-0454"
+        "ft-sec01-0471"
       ]
     ],
     "x": 200,
     "y": 590
   },
   {
-    "id": "ft-sec01-0456",
+    "id": "ft-sec01-0473",
     "z": "ft-tab-sec",
     "type": "opcua-client",
     "name": "read",
@@ -8395,14 +8753,14 @@
     "unwrapSingle": false,
     "wires": [
       [
-        "ft-sec01-0457"
+        "ft-sec01-0474"
       ]
     ],
     "x": 360,
     "y": 590
   },
   {
-    "id": "ft-sec01-0457",
+    "id": "ft-sec01-0474",
     "z": "ft-tab-sec",
     "type": "function",
     "name": "chk",
@@ -8415,14 +8773,14 @@
     "libs": [],
     "wires": [
       [
-        "ft-sec01-0454"
+        "ft-sec01-0471"
       ]
     ],
     "x": 520,
     "y": 590
   },
   {
-    "id": "ft-sec01-0454",
+    "id": "ft-sec01-0471",
     "type": "link out",
     "z": "ft-tab-sec",
     "name": "SEC01 result",
@@ -8432,7 +8790,7 @@
     "y": 590
   },
   {
-    "id": "ft-sec02-0458",
+    "id": "ft-sec02-0475",
     "type": "comment",
     "z": "ft-tab-sec",
     "name": "SEC02 - Sign with Aes128_Sha256_RsaOaep",
@@ -8442,21 +8800,21 @@
     "y": 700
   },
   {
-    "id": "ft-sec02-0459",
+    "id": "ft-sec02-0476",
     "type": "link in",
     "z": "ft-tab-sec",
     "name": "FT SEC02",
     "links": [],
     "wires": [
       [
-        "ft-sec02-0461"
+        "ft-sec02-0478"
       ]
     ],
     "x": 75,
     "y": 750
   },
   {
-    "id": "ft-sec02-0461",
+    "id": "ft-sec02-0478",
     "z": "ft-tab-sec",
     "type": "function",
     "name": "prep",
@@ -8469,17 +8827,17 @@
     "libs": [],
     "wires": [
       [
-        "ft-sec02-0462"
+        "ft-sec02-0479"
       ],
       [
-        "ft-sec02-0460"
+        "ft-sec02-0477"
       ]
     ],
     "x": 200,
     "y": 750
   },
   {
-    "id": "ft-sec02-0462",
+    "id": "ft-sec02-0479",
     "z": "ft-tab-sec",
     "type": "opcua-client",
     "name": "read",
@@ -8496,14 +8854,14 @@
     "unwrapSingle": false,
     "wires": [
       [
-        "ft-sec02-0463"
+        "ft-sec02-0480"
       ]
     ],
     "x": 360,
     "y": 750
   },
   {
-    "id": "ft-sec02-0463",
+    "id": "ft-sec02-0480",
     "z": "ft-tab-sec",
     "type": "function",
     "name": "chk",
@@ -8516,14 +8874,14 @@
     "libs": [],
     "wires": [
       [
-        "ft-sec02-0460"
+        "ft-sec02-0477"
       ]
     ],
     "x": 520,
     "y": 750
   },
   {
-    "id": "ft-sec02-0460",
+    "id": "ft-sec02-0477",
     "type": "link out",
     "z": "ft-tab-sec",
     "name": "SEC02 result",
@@ -8533,7 +8891,7 @@
     "y": 750
   },
   {
-    "id": "ft-sec03-0464",
+    "id": "ft-sec03-0481",
     "type": "comment",
     "z": "ft-tab-sec",
     "name": "SEC03 - SignAndEncrypt with Aes256_Sha256_RsaPss as admin",
@@ -8543,21 +8901,21 @@
     "y": 860
   },
   {
-    "id": "ft-sec03-0465",
+    "id": "ft-sec03-0482",
     "type": "link in",
     "z": "ft-tab-sec",
     "name": "FT SEC03",
     "links": [],
     "wires": [
       [
-        "ft-sec03-0467"
+        "ft-sec03-0484"
       ]
     ],
     "x": 75,
     "y": 910
   },
   {
-    "id": "ft-sec03-0467",
+    "id": "ft-sec03-0484",
     "z": "ft-tab-sec",
     "type": "function",
     "name": "prep",
@@ -8570,17 +8928,17 @@
     "libs": [],
     "wires": [
       [
-        "ft-sec03-0468"
+        "ft-sec03-0485"
       ],
       [
-        "ft-sec03-0466"
+        "ft-sec03-0483"
       ]
     ],
     "x": 200,
     "y": 910
   },
   {
-    "id": "ft-sec03-0468",
+    "id": "ft-sec03-0485",
     "z": "ft-tab-sec",
     "type": "opcua-client",
     "name": "read",
@@ -8597,14 +8955,14 @@
     "unwrapSingle": false,
     "wires": [
       [
-        "ft-sec03-0469"
+        "ft-sec03-0486"
       ]
     ],
     "x": 360,
     "y": 910
   },
   {
-    "id": "ft-sec03-0469",
+    "id": "ft-sec03-0486",
     "z": "ft-tab-sec",
     "type": "function",
     "name": "chk",
@@ -8617,14 +8975,14 @@
     "libs": [],
     "wires": [
       [
-        "ft-sec03-0466"
+        "ft-sec03-0483"
       ]
     ],
     "x": 520,
     "y": 910
   },
   {
-    "id": "ft-sec03-0466",
+    "id": "ft-sec03-0483",
     "type": "link out",
     "z": "ft-tab-sec",
     "name": "SEC03 result",
@@ -8796,7 +9154,7 @@
     "caCertificateFile": ""
   },
   {
-    "id": "ft-p01-0470",
+    "id": "ft-p01-0487",
     "type": "comment",
     "z": "ft-tab-pubsub",
     "name": "P01 - UDP-UADP round trip of all scalar field types",
@@ -8806,21 +9164,21 @@
     "y": 60
   },
   {
-    "id": "ft-p01-0471",
+    "id": "ft-p01-0488",
     "type": "link in",
     "z": "ft-tab-pubsub",
     "name": "FT P01",
     "links": [],
     "wires": [
       [
-        "ft-p01-0473"
+        "ft-p01-0490"
       ]
     ],
     "x": 75,
     "y": 110
   },
   {
-    "id": "ft-p01-0473",
+    "id": "ft-p01-0490",
     "z": "ft-tab-pubsub",
     "type": "function",
     "name": "prep",
@@ -8833,17 +9191,17 @@
     "libs": [],
     "wires": [
       [
-        "ft-p01-0474"
+        "ft-p01-0491"
       ],
       [
-        "ft-p01-0472"
+        "ft-p01-0489"
       ]
     ],
     "x": 200,
     "y": 110
   },
   {
-    "id": "ft-p01-0474",
+    "id": "ft-p01-0491",
     "z": "ft-tab-pubsub",
     "type": "opcua-publisher",
     "name": "publisher",
@@ -8863,7 +9221,7 @@
     "y": 110
   },
   {
-    "id": "ft-p01-0475",
+    "id": "ft-p01-0492",
     "z": "ft-tab-pubsub",
     "type": "opcua-subscriber",
     "name": "subscriber",
@@ -8875,14 +9233,14 @@
     "expectedConfigVersion": "",
     "wires": [
       [
-        "ft-p01-0476"
+        "ft-p01-0493"
       ]
     ],
     "x": 579,
     "y": 110
   },
   {
-    "id": "ft-p01-0476",
+    "id": "ft-p01-0493",
     "z": "ft-tab-pubsub",
     "type": "function",
     "name": "chk",
@@ -8895,14 +9253,14 @@
     "libs": [],
     "wires": [
       [
-        "ft-p01-0472"
+        "ft-p01-0489"
       ]
     ],
     "x": 762,
     "y": 110
   },
   {
-    "id": "ft-p01-0472",
+    "id": "ft-p01-0489",
     "type": "link out",
     "z": "ft-tab-pubsub",
     "name": "P01 result",
@@ -8912,7 +9270,7 @@
     "y": 110
   },
   {
-    "id": "ft-p02-0477",
+    "id": "ft-p02-0494",
     "type": "comment",
     "z": "ft-tab-pubsub",
     "name": "P02 - MQTT-UADP round trip",
@@ -8922,21 +9280,21 @@
     "y": 220
   },
   {
-    "id": "ft-p02-0478",
+    "id": "ft-p02-0495",
     "type": "link in",
     "z": "ft-tab-pubsub",
     "name": "FT P02",
     "links": [],
     "wires": [
       [
-        "ft-p02-0480"
+        "ft-p02-0497"
       ]
     ],
     "x": 75,
     "y": 270
   },
   {
-    "id": "ft-p02-0480",
+    "id": "ft-p02-0497",
     "z": "ft-tab-pubsub",
     "type": "function",
     "name": "prep",
@@ -8949,17 +9307,17 @@
     "libs": [],
     "wires": [
       [
-        "ft-p02-0481"
+        "ft-p02-0498"
       ],
       [
-        "ft-p02-0479"
+        "ft-p02-0496"
       ]
     ],
     "x": 200,
     "y": 270
   },
   {
-    "id": "ft-p02-0481",
+    "id": "ft-p02-0498",
     "z": "ft-tab-pubsub",
     "type": "opcua-publisher",
     "name": "publisher",
@@ -8979,7 +9337,7 @@
     "y": 270
   },
   {
-    "id": "ft-p02-0482",
+    "id": "ft-p02-0499",
     "z": "ft-tab-pubsub",
     "type": "opcua-subscriber",
     "name": "subscriber",
@@ -8991,14 +9349,14 @@
     "expectedConfigVersion": "",
     "wires": [
       [
-        "ft-p02-0483"
+        "ft-p02-0500"
       ]
     ],
     "x": 579,
     "y": 270
   },
   {
-    "id": "ft-p02-0483",
+    "id": "ft-p02-0500",
     "z": "ft-tab-pubsub",
     "type": "function",
     "name": "chk",
@@ -9011,14 +9369,14 @@
     "libs": [],
     "wires": [
       [
-        "ft-p02-0479"
+        "ft-p02-0496"
       ]
     ],
     "x": 762,
     "y": 270
   },
   {
-    "id": "ft-p02-0479",
+    "id": "ft-p02-0496",
     "type": "link out",
     "z": "ft-tab-pubsub",
     "name": "P02 result",
@@ -9028,7 +9386,7 @@
     "y": 270
   },
   {
-    "id": "ft-p03-0484",
+    "id": "ft-p03-0501",
     "type": "comment",
     "z": "ft-tab-pubsub",
     "name": "P03 - MQTT-JSON round trip with numeric PublisherId",
@@ -9038,21 +9396,21 @@
     "y": 380
   },
   {
-    "id": "ft-p03-0485",
+    "id": "ft-p03-0502",
     "type": "link in",
     "z": "ft-tab-pubsub",
     "name": "FT P03",
     "links": [],
     "wires": [
       [
-        "ft-p03-0487"
+        "ft-p03-0504"
       ]
     ],
     "x": 75,
     "y": 430
   },
   {
-    "id": "ft-p03-0487",
+    "id": "ft-p03-0504",
     "z": "ft-tab-pubsub",
     "type": "function",
     "name": "prep",
@@ -9065,17 +9423,17 @@
     "libs": [],
     "wires": [
       [
-        "ft-p03-0488"
+        "ft-p03-0505"
       ],
       [
-        "ft-p03-0486"
+        "ft-p03-0503"
       ]
     ],
     "x": 200,
     "y": 430
   },
   {
-    "id": "ft-p03-0488",
+    "id": "ft-p03-0505",
     "z": "ft-tab-pubsub",
     "type": "opcua-publisher",
     "name": "publisher",
@@ -9095,7 +9453,7 @@
     "y": 430
   },
   {
-    "id": "ft-p03-0489",
+    "id": "ft-p03-0506",
     "z": "ft-tab-pubsub",
     "type": "opcua-subscriber",
     "name": "subscriber",
@@ -9107,14 +9465,14 @@
     "expectedConfigVersion": "",
     "wires": [
       [
-        "ft-p03-0490"
+        "ft-p03-0507"
       ]
     ],
     "x": 579,
     "y": 430
   },
   {
-    "id": "ft-p03-0490",
+    "id": "ft-p03-0507",
     "z": "ft-tab-pubsub",
     "type": "function",
     "name": "chk",
@@ -9127,14 +9485,14 @@
     "libs": [],
     "wires": [
       [
-        "ft-p03-0486"
+        "ft-p03-0503"
       ]
     ],
     "x": 762,
     "y": 430
   },
   {
-    "id": "ft-p03-0486",
+    "id": "ft-p03-0503",
     "type": "link out",
     "z": "ft-tab-pubsub",
     "name": "P03 result",
@@ -9144,7 +9502,7 @@
     "y": 430
   },
   {
-    "id": "ft-p04-0491",
+    "id": "ft-p04-0508",
     "type": "comment",
     "z": "ft-tab-pubsub",
     "name": "P04 - one publisher with two DataSetWriters, one subscriber per writer",
@@ -9154,21 +9512,21 @@
     "y": 540
   },
   {
-    "id": "ft-p04-0492",
+    "id": "ft-p04-0509",
     "type": "link in",
     "z": "ft-tab-pubsub",
     "name": "FT P04",
     "links": [],
     "wires": [
       [
-        "ft-p04-0494"
+        "ft-p04-0511"
       ]
     ],
     "x": 75,
     "y": 590
   },
   {
-    "id": "ft-p04-0494",
+    "id": "ft-p04-0511",
     "z": "ft-tab-pubsub",
     "type": "function",
     "name": "prep",
@@ -9181,17 +9539,17 @@
     "libs": [],
     "wires": [
       [
-        "ft-p04-0495"
+        "ft-p04-0512"
       ],
       [
-        "ft-p04-0493"
+        "ft-p04-0510"
       ]
     ],
     "x": 200,
     "y": 590
   },
   {
-    "id": "ft-p04-0495",
+    "id": "ft-p04-0512",
     "z": "ft-tab-pubsub",
     "type": "opcua-publisher",
     "name": "publisher",
@@ -9211,7 +9569,7 @@
     "y": 590
   },
   {
-    "id": "ft-p04-0496",
+    "id": "ft-p04-0513",
     "z": "ft-tab-pubsub",
     "type": "opcua-subscriber",
     "name": "writer 1",
@@ -9223,14 +9581,14 @@
     "expectedConfigVersion": "",
     "wires": [
       [
-        "ft-p04-0498"
+        "ft-p04-0515"
       ]
     ],
     "x": 571,
     "y": 590
   },
   {
-    "id": "ft-p04-0497",
+    "id": "ft-p04-0514",
     "z": "ft-tab-pubsub",
     "type": "opcua-subscriber",
     "name": "writer 2",
@@ -9242,14 +9600,14 @@
     "expectedConfigVersion": "",
     "wires": [
       [
-        "ft-p04-0498"
+        "ft-p04-0515"
       ]
     ],
     "x": 759,
     "y": 590
   },
   {
-    "id": "ft-p04-0498",
+    "id": "ft-p04-0515",
     "z": "ft-tab-pubsub",
     "type": "function",
     "name": "chk",
@@ -9262,14 +9620,14 @@
     "libs": [],
     "wires": [
       [
-        "ft-p04-0493"
+        "ft-p04-0510"
       ]
     ],
     "x": 933,
     "y": 590
   },
   {
-    "id": "ft-p04-0493",
+    "id": "ft-p04-0510",
     "type": "link out",
     "z": "ft-tab-pubsub",
     "name": "P04 result",
@@ -9279,7 +9637,7 @@
     "y": 590
   },
   {
-    "id": "ft-p05-0499",
+    "id": "ft-p05-0516",
     "type": "comment",
     "z": "ft-tab-pubsub",
     "name": "P05 - UDP chunking of a 2000 character string with MTU 200",
@@ -9289,21 +9647,21 @@
     "y": 700
   },
   {
-    "id": "ft-p05-0500",
+    "id": "ft-p05-0517",
     "type": "link in",
     "z": "ft-tab-pubsub",
     "name": "FT P05",
     "links": [],
     "wires": [
       [
-        "ft-p05-0502"
+        "ft-p05-0519"
       ]
     ],
     "x": 75,
     "y": 750
   },
   {
-    "id": "ft-p05-0502",
+    "id": "ft-p05-0519",
     "z": "ft-tab-pubsub",
     "type": "function",
     "name": "prep",
@@ -9316,17 +9674,17 @@
     "libs": [],
     "wires": [
       [
-        "ft-p05-0503"
+        "ft-p05-0520"
       ],
       [
-        "ft-p05-0501"
+        "ft-p05-0518"
       ]
     ],
     "x": 200,
     "y": 750
   },
   {
-    "id": "ft-p05-0503",
+    "id": "ft-p05-0520",
     "z": "ft-tab-pubsub",
     "type": "opcua-publisher",
     "name": "publisher",
@@ -9346,7 +9704,7 @@
     "y": 750
   },
   {
-    "id": "ft-p05-0504",
+    "id": "ft-p05-0521",
     "z": "ft-tab-pubsub",
     "type": "opcua-subscriber",
     "name": "subscriber",
@@ -9358,14 +9716,14 @@
     "expectedConfigVersion": "",
     "wires": [
       [
-        "ft-p05-0505"
+        "ft-p05-0522"
       ]
     ],
     "x": 579,
     "y": 750
   },
   {
-    "id": "ft-p05-0505",
+    "id": "ft-p05-0522",
     "z": "ft-tab-pubsub",
     "type": "function",
     "name": "chk",
@@ -9378,14 +9736,14 @@
     "libs": [],
     "wires": [
       [
-        "ft-p05-0501"
+        "ft-p05-0518"
       ]
     ],
     "x": 762,
     "y": 750
   },
   {
-    "id": "ft-p05-0501",
+    "id": "ft-p05-0518",
     "type": "link out",
     "z": "ft-tab-pubsub",
     "name": "P05 result",
@@ -9395,7 +9753,7 @@
     "y": 750
   },
   {
-    "id": "ft-p06-0506",
+    "id": "ft-p06-0523",
     "type": "comment",
     "z": "ft-tab-pubsub",
     "name": "P06 - UDP PublisherId of type UInt32",
@@ -9405,21 +9763,21 @@
     "y": 860
   },
   {
-    "id": "ft-p06-0507",
+    "id": "ft-p06-0524",
     "type": "link in",
     "z": "ft-tab-pubsub",
     "name": "FT P06",
     "links": [],
     "wires": [
       [
-        "ft-p06-0509"
+        "ft-p06-0526"
       ]
     ],
     "x": 75,
     "y": 910
   },
   {
-    "id": "ft-p06-0509",
+    "id": "ft-p06-0526",
     "z": "ft-tab-pubsub",
     "type": "function",
     "name": "prep",
@@ -9432,17 +9790,17 @@
     "libs": [],
     "wires": [
       [
-        "ft-p06-0510"
+        "ft-p06-0527"
       ],
       [
-        "ft-p06-0508"
+        "ft-p06-0525"
       ]
     ],
     "x": 200,
     "y": 910
   },
   {
-    "id": "ft-p06-0510",
+    "id": "ft-p06-0527",
     "z": "ft-tab-pubsub",
     "type": "opcua-publisher",
     "name": "publisher",
@@ -9462,7 +9820,7 @@
     "y": 910
   },
   {
-    "id": "ft-p06-0511",
+    "id": "ft-p06-0528",
     "z": "ft-tab-pubsub",
     "type": "opcua-subscriber",
     "name": "subscriber",
@@ -9474,14 +9832,14 @@
     "expectedConfigVersion": "",
     "wires": [
       [
-        "ft-p06-0512"
+        "ft-p06-0529"
       ]
     ],
     "x": 579,
     "y": 910
   },
   {
-    "id": "ft-p06-0512",
+    "id": "ft-p06-0529",
     "z": "ft-tab-pubsub",
     "type": "function",
     "name": "chk",
@@ -9494,14 +9852,14 @@
     "libs": [],
     "wires": [
       [
-        "ft-p06-0508"
+        "ft-p06-0525"
       ]
     ],
     "x": 762,
     "y": 910
   },
   {
-    "id": "ft-p06-0508",
+    "id": "ft-p06-0525",
     "type": "link out",
     "z": "ft-tab-pubsub",
     "name": "P06 result",
@@ -9511,7 +9869,7 @@
     "y": 910
   },
   {
-    "id": "ft-p07-0513",
+    "id": "ft-p07-0530",
     "type": "comment",
     "z": "ft-tab-pubsub",
     "name": "P07 - subscriber filter drops a foreign WriterGroup",
@@ -9521,21 +9879,21 @@
     "y": 1020
   },
   {
-    "id": "ft-p07-0514",
+    "id": "ft-p07-0531",
     "type": "link in",
     "z": "ft-tab-pubsub",
     "name": "FT P07",
     "links": [],
     "wires": [
       [
-        "ft-p07-0516"
+        "ft-p07-0533"
       ]
     ],
     "x": 75,
     "y": 1070
   },
   {
-    "id": "ft-p07-0516",
+    "id": "ft-p07-0533",
     "z": "ft-tab-pubsub",
     "type": "function",
     "name": "prep",
@@ -9548,18 +9906,18 @@
     "libs": [],
     "wires": [
       [
-        "ft-p07-0517",
-        "ft-p07-0522"
+        "ft-p07-0534",
+        "ft-p07-0539"
       ],
       [
-        "ft-p07-0515"
+        "ft-p07-0532"
       ]
     ],
     "x": 200,
     "y": 1070
   },
   {
-    "id": "ft-p07-0517",
+    "id": "ft-p07-0534",
     "z": "ft-tab-pubsub",
     "type": "opcua-publisher",
     "name": "publisher",
@@ -9579,7 +9937,7 @@
     "y": 1070
   },
   {
-    "id": "ft-p07-0518",
+    "id": "ft-p07-0535",
     "z": "ft-tab-pubsub",
     "type": "opcua-subscriber",
     "name": "WriterGroup 157 (match)",
@@ -9591,14 +9949,14 @@
     "expectedConfigVersion": "",
     "wires": [
       [
-        "ft-p07-0520"
+        "ft-p07-0537"
       ]
     ],
     "x": 634,
     "y": 1070
   },
   {
-    "id": "ft-p07-0519",
+    "id": "ft-p07-0536",
     "z": "ft-tab-pubsub",
     "type": "opcua-subscriber",
     "name": "WriterGroup 999 (no match)",
@@ -9610,14 +9968,14 @@
     "expectedConfigVersion": "",
     "wires": [
       [
-        "ft-p07-0521"
+        "ft-p07-0538"
       ]
     ],
     "x": 963,
     "y": 1070
   },
   {
-    "id": "ft-p07-0520",
+    "id": "ft-p07-0537",
     "z": "ft-tab-pubsub",
     "type": "function",
     "name": "markA",
@@ -9631,14 +9989,14 @@
     "wires": [
       [],
       [
-        "ft-p07-0515"
+        "ft-p07-0532"
       ]
     ],
     "x": 1214,
     "y": 1070
   },
   {
-    "id": "ft-p07-0521",
+    "id": "ft-p07-0538",
     "z": "ft-tab-pubsub",
     "type": "function",
     "name": "markB",
@@ -9652,14 +10010,14 @@
     "wires": [
       [],
       [
-        "ft-p07-0515"
+        "ft-p07-0532"
       ]
     ],
     "x": 1377,
     "y": 1070
   },
   {
-    "id": "ft-p07-0522",
+    "id": "ft-p07-0539",
     "z": "ft-tab-pubsub",
     "type": "delay",
     "name": "wait 2000 ms",
@@ -9677,14 +10035,14 @@
     "outputs": 1,
     "wires": [
       [
-        "ft-p07-0523"
+        "ft-p07-0540"
       ]
     ],
     "x": 1569,
     "y": 1070
   },
   {
-    "id": "ft-p07-0523",
+    "id": "ft-p07-0540",
     "z": "ft-tab-pubsub",
     "type": "function",
     "name": "chk",
@@ -9697,14 +10055,14 @@
     "libs": [],
     "wires": [
       [
-        "ft-p07-0515"
+        "ft-p07-0532"
       ]
     ],
     "x": 110,
     "y": 1140
   },
   {
-    "id": "ft-p07-0515",
+    "id": "ft-p07-0532",
     "type": "link out",
     "z": "ft-tab-pubsub",
     "name": "P07 result",
@@ -9714,7 +10072,7 @@
     "y": 1140
   },
   {
-    "id": "ft-p08-0524",
+    "id": "ft-p08-0541",
     "type": "comment",
     "z": "ft-tab-pubsub",
     "name": "P08 - ConfigurationVersion mismatch suppresses the DataSet",
@@ -9724,21 +10082,21 @@
     "y": 1250
   },
   {
-    "id": "ft-p08-0525",
+    "id": "ft-p08-0542",
     "type": "link in",
     "z": "ft-tab-pubsub",
     "name": "FT P08",
     "links": [],
     "wires": [
       [
-        "ft-p08-0527"
+        "ft-p08-0544"
       ]
     ],
     "x": 75,
     "y": 1300
   },
   {
-    "id": "ft-p08-0527",
+    "id": "ft-p08-0544",
     "z": "ft-tab-pubsub",
     "type": "function",
     "name": "prep",
@@ -9751,18 +10109,18 @@
     "libs": [],
     "wires": [
       [
-        "ft-p08-0528",
-        "ft-p08-0533"
+        "ft-p08-0545",
+        "ft-p08-0550"
       ],
       [
-        "ft-p08-0526"
+        "ft-p08-0543"
       ]
     ],
     "x": 200,
     "y": 1300
   },
   {
-    "id": "ft-p08-0528",
+    "id": "ft-p08-0545",
     "z": "ft-tab-pubsub",
     "type": "opcua-publisher",
     "name": "publisher",
@@ -9782,7 +10140,7 @@
     "y": 1300
   },
   {
-    "id": "ft-p08-0529",
+    "id": "ft-p08-0546",
     "z": "ft-tab-pubsub",
     "type": "opcua-subscriber",
     "name": "expects 2.0",
@@ -9794,14 +10152,14 @@
     "expectedConfigVersion": "2.0",
     "wires": [
       [
-        "ft-p08-0531"
+        "ft-p08-0548"
       ]
     ],
     "x": 583,
     "y": 1300
   },
   {
-    "id": "ft-p08-0530",
+    "id": "ft-p08-0547",
     "z": "ft-tab-pubsub",
     "type": "opcua-subscriber",
     "name": "no version check",
@@ -9813,14 +10171,14 @@
     "expectedConfigVersion": "",
     "wires": [
       [
-        "ft-p08-0532"
+        "ft-p08-0549"
       ]
     ],
     "x": 818,
     "y": 1300
   },
   {
-    "id": "ft-p08-0531",
+    "id": "ft-p08-0548",
     "z": "ft-tab-pubsub",
     "type": "function",
     "name": "markSub",
@@ -9834,14 +10192,14 @@
     "wires": [
       [],
       [
-        "ft-p08-0526"
+        "ft-p08-0543"
       ]
     ],
     "x": 1036,
     "y": 1300
   },
   {
-    "id": "ft-p08-0532",
+    "id": "ft-p08-0549",
     "z": "ft-tab-pubsub",
     "type": "function",
     "name": "markCtl",
@@ -9855,14 +10213,14 @@
     "wires": [
       [],
       [
-        "ft-p08-0526"
+        "ft-p08-0543"
       ]
     ],
     "x": 1215,
     "y": 1300
   },
   {
-    "id": "ft-p08-0533",
+    "id": "ft-p08-0550",
     "z": "ft-tab-pubsub",
     "type": "delay",
     "name": "wait 2000 ms",
@@ -9880,14 +10238,14 @@
     "outputs": 1,
     "wires": [
       [
-        "ft-p08-0534"
+        "ft-p08-0551"
       ]
     ],
     "x": 1416,
     "y": 1300
   },
   {
-    "id": "ft-p08-0534",
+    "id": "ft-p08-0551",
     "z": "ft-tab-pubsub",
     "type": "function",
     "name": "chk",
@@ -9900,14 +10258,14 @@
     "libs": [],
     "wires": [
       [
-        "ft-p08-0526"
+        "ft-p08-0543"
       ]
     ],
     "x": 1607,
     "y": 1300
   },
   {
-    "id": "ft-p08-0526",
+    "id": "ft-p08-0543",
     "type": "link out",
     "z": "ft-tab-pubsub",
     "name": "P08 result",
@@ -9917,7 +10275,7 @@
     "y": 1300
   },
   {
-    "id": "ft-p09-0535",
+    "id": "ft-p09-0552",
     "type": "comment",
     "z": "ft-tab-pubsub",
     "name": "P09 - cyclic publisher sends a keyframe, then KeepAlives",
@@ -9927,21 +10285,21 @@
     "y": 1410
   },
   {
-    "id": "ft-p09-0536",
+    "id": "ft-p09-0553",
     "type": "link in",
     "z": "ft-tab-pubsub",
     "name": "FT P09",
     "links": [],
     "wires": [
       [
-        "ft-p09-0538"
+        "ft-p09-0555"
       ]
     ],
     "x": 75,
     "y": 1460
   },
   {
-    "id": "ft-p09-0538",
+    "id": "ft-p09-0555",
     "z": "ft-tab-pubsub",
     "type": "function",
     "name": "prep",
@@ -9954,18 +10312,18 @@
     "libs": [],
     "wires": [
       [
-        "ft-p09-0539",
-        "ft-p09-0542"
+        "ft-p09-0556",
+        "ft-p09-0559"
       ],
       [
-        "ft-p09-0537"
+        "ft-p09-0554"
       ]
     ],
     "x": 200,
     "y": 1460
   },
   {
-    "id": "ft-p09-0539",
+    "id": "ft-p09-0556",
     "z": "ft-tab-pubsub",
     "type": "opcua-publisher",
     "name": "publisher",
@@ -9985,7 +10343,7 @@
     "y": 1460
   },
   {
-    "id": "ft-p09-0540",
+    "id": "ft-p09-0557",
     "z": "ft-tab-pubsub",
     "type": "opcua-subscriber",
     "name": "subscriber",
@@ -9997,14 +10355,14 @@
     "expectedConfigVersion": "",
     "wires": [
       [
-        "ft-p09-0541"
+        "ft-p09-0558"
       ]
     ],
     "x": 579,
     "y": 1460
   },
   {
-    "id": "ft-p09-0541",
+    "id": "ft-p09-0558",
     "z": "ft-tab-pubsub",
     "type": "function",
     "name": "classify",
@@ -10018,14 +10376,14 @@
     "wires": [
       [],
       [
-        "ft-p09-0537"
+        "ft-p09-0554"
       ]
     ],
     "x": 776,
     "y": 1460
   },
   {
-    "id": "ft-p09-0542",
+    "id": "ft-p09-0559",
     "z": "ft-tab-pubsub",
     "type": "delay",
     "name": "wait 2500 ms",
@@ -10043,14 +10401,14 @@
     "outputs": 1,
     "wires": [
       [
-        "ft-p09-0543"
+        "ft-p09-0560"
       ]
     ],
     "x": 981,
     "y": 1460
   },
   {
-    "id": "ft-p09-0543",
+    "id": "ft-p09-0560",
     "z": "ft-tab-pubsub",
     "type": "function",
     "name": "chk",
@@ -10063,14 +10421,14 @@
     "libs": [],
     "wires": [
       [
-        "ft-p09-0537"
+        "ft-p09-0554"
       ]
     ],
     "x": 1172,
     "y": 1460
   },
   {
-    "id": "ft-p09-0537",
+    "id": "ft-p09-0554",
     "type": "link out",
     "z": "ft-tab-pubsub",
     "name": "P09 result",
@@ -10098,7 +10456,7 @@
     "caCertificateFile": ""
   },
   {
-    "id": "ft-n01-0544",
+    "id": "ft-n01-0561",
     "type": "comment",
     "z": "ft-tab-overview",
     "name": "N01 - every node type of the package in one chain",
@@ -10108,21 +10466,21 @@
     "y": 540
   },
   {
-    "id": "ft-n01-0545",
+    "id": "ft-n01-0562",
     "type": "link in",
     "z": "ft-tab-overview",
     "name": "FT N01",
     "links": [],
     "wires": [
       [
-        "ft-n01-0547"
+        "ft-n01-0564"
       ]
     ],
     "x": 75,
     "y": 590
   },
   {
-    "id": "ft-n01-0547",
+    "id": "ft-n01-0564",
     "z": "ft-tab-overview",
     "type": "function",
     "name": "start",
@@ -10135,17 +10493,17 @@
     "libs": [],
     "wires": [
       [
-        "ft-n01-0548"
+        "ft-n01-0565"
       ],
       [
-        "ft-n01-0546"
+        "ft-n01-0563"
       ]
     ],
     "x": 201,
     "y": 590
   },
   {
-    "id": "ft-n01-0548",
+    "id": "ft-n01-0565",
     "z": "ft-tab-overview",
     "type": "opcua-item",
     "name": "opcua-item",
@@ -10161,14 +10519,14 @@
     ],
     "wires": [
       [
-        "ft-n01-0549"
+        "ft-n01-0566"
       ]
     ],
     "x": 385,
     "y": 590
   },
   {
-    "id": "ft-n01-0549",
+    "id": "ft-n01-0566",
     "z": "ft-tab-overview",
     "type": "opcua-client",
     "name": "opcua-client",
@@ -10185,14 +10543,14 @@
     "unwrapSingle": false,
     "wires": [
       [
-        "ft-n01-0550"
+        "ft-n01-0567"
       ]
     ],
     "x": 599,
     "y": 590
   },
   {
-    "id": "ft-n01-0550",
+    "id": "ft-n01-0567",
     "z": "ft-tab-overview",
     "type": "function",
     "name": "check client",
@@ -10205,17 +10563,17 @@
     "libs": [],
     "wires": [
       [
-        "ft-n01-0551"
+        "ft-n01-0568"
       ],
       [
-        "ft-n01-0546"
+        "ft-n01-0563"
       ]
     ],
     "x": 821,
     "y": 590
   },
   {
-    "id": "ft-n01-0551",
+    "id": "ft-n01-0568",
     "z": "ft-tab-overview",
     "type": "opcua-browser",
     "name": "opcua-browser",
@@ -10225,14 +10583,14 @@
     "maxDepth": 10,
     "wires": [
       [
-        "ft-n01-0552"
+        "ft-n01-0569"
       ]
     ],
     "x": 1047,
     "y": 590
   },
   {
-    "id": "ft-n01-0552",
+    "id": "ft-n01-0569",
     "z": "ft-tab-overview",
     "type": "function",
     "name": "check browser",
@@ -10245,17 +10603,17 @@
     "libs": [],
     "wires": [
       [
-        "ft-n01-0553"
+        "ft-n01-0570"
       ],
       [
-        "ft-n01-0546"
+        "ft-n01-0563"
       ]
     ],
     "x": 1277,
     "y": 590
   },
   {
-    "id": "ft-n01-0553",
+    "id": "ft-n01-0570",
     "z": "ft-tab-overview",
     "type": "opcua-method",
     "name": "opcua-method",
@@ -10264,14 +10622,14 @@
     "methodNodeId": "ns=1;s=Methods.Multiply",
     "wires": [
       [
-        "ft-n01-0554"
+        "ft-n01-0571"
       ]
     ],
     "x": 1504,
     "y": 590
   },
   {
-    "id": "ft-n01-0554",
+    "id": "ft-n01-0571",
     "z": "ft-tab-overview",
     "type": "function",
     "name": "check method",
@@ -10284,17 +10642,17 @@
     "libs": [],
     "wires": [
       [
-        "ft-n01-0555"
+        "ft-n01-0572"
       ],
       [
-        "ft-n01-0546"
+        "ft-n01-0563"
       ]
     ],
     "x": 141,
     "y": 660
   },
   {
-    "id": "ft-n01-0555",
+    "id": "ft-n01-0572",
     "z": "ft-tab-overview",
     "type": "opcua-browse-client",
     "name": "opcua-browse-client",
@@ -10311,14 +10669,14 @@
     ],
     "wires": [
       [
-        "ft-n01-0556"
+        "ft-n01-0573"
       ]
     ],
     "x": 393,
     "y": 660
   },
   {
-    "id": "ft-n01-0556",
+    "id": "ft-n01-0573",
     "z": "ft-tab-overview",
     "type": "function",
     "name": "check browse client",
@@ -10331,17 +10689,17 @@
     "libs": [],
     "wires": [
       [
-        "ft-n01-0557"
+        "ft-n01-0574"
       ],
       [
-        "ft-n01-0546"
+        "ft-n01-0563"
       ]
     ],
     "x": 674,
     "y": 660
   },
   {
-    "id": "ft-n01-0557",
+    "id": "ft-n01-0574",
     "z": "ft-tab-overview",
     "type": "opcua-publisher",
     "name": "opcua-publisher",
@@ -10361,7 +10719,7 @@
     "y": 660
   },
   {
-    "id": "ft-n01-0558",
+    "id": "ft-n01-0575",
     "z": "ft-tab-overview",
     "type": "opcua-subscriber",
     "name": "opcua-subscriber",
@@ -10373,14 +10731,14 @@
     "expectedConfigVersion": "",
     "wires": [
       [
-        "ft-n01-0559"
+        "ft-n01-0576"
       ]
     ],
     "x": 1191,
     "y": 660
   },
   {
-    "id": "ft-n01-0559",
+    "id": "ft-n01-0576",
     "z": "ft-tab-overview",
     "type": "function",
     "name": "check pubsub",
@@ -10393,17 +10751,17 @@
     "libs": [],
     "wires": [
       [
-        "ft-n01-0560"
+        "ft-n01-0577"
       ],
       [
-        "ft-n01-0546"
+        "ft-n01-0563"
       ]
     ],
     "x": 1430,
     "y": 660
   },
   {
-    "id": "ft-n01-0560",
+    "id": "ft-n01-0577",
     "z": "ft-tab-overview",
     "type": "opcua-server",
     "name": "opcua-server",
@@ -10415,14 +10773,14 @@
     "anonymousAccess": "read",
     "wires": [
       [
-        "ft-n01-0561"
+        "ft-n01-0578"
       ]
     ],
     "x": 1652,
     "y": 660
   },
   {
-    "id": "ft-n01-0561",
+    "id": "ft-n01-0578",
     "z": "ft-tab-overview",
     "type": "function",
     "name": "check server",
@@ -10435,17 +10793,17 @@
     "libs": [],
     "wires": [
       [
-        "ft-n01-0562"
+        "ft-n01-0579"
       ],
       [
-        "ft-n01-0546"
+        "ft-n01-0563"
       ]
     ],
     "x": 141,
     "y": 730
   },
   {
-    "id": "ft-n01-0562",
+    "id": "ft-n01-0579",
     "z": "ft-tab-overview",
     "type": "opcua-event",
     "name": "opcua-event",
@@ -10454,14 +10812,14 @@
     "eventType": "BaseEventType",
     "wires": [
       [
-        "ft-n01-0563"
+        "ft-n01-0580"
       ]
     ],
     "x": 359,
     "y": 730
   },
   {
-    "id": "ft-n01-0563",
+    "id": "ft-n01-0580",
     "z": "ft-tab-overview",
     "type": "function",
     "name": "check event",
@@ -10474,20 +10832,20 @@
     "libs": [],
     "wires": [
       [
-        "ft-n01-0562"
+        "ft-n01-0579"
       ],
       [
-        "ft-n01-0564"
+        "ft-n01-0581"
       ],
       [
-        "ft-n01-0546"
+        "ft-n01-0563"
       ]
     ],
     "x": 572,
     "y": 730
   },
   {
-    "id": "ft-n01-0564",
+    "id": "ft-n01-0581",
     "z": "ft-tab-overview",
     "type": "delay",
     "name": "wait 1000 ms",
@@ -10505,14 +10863,14 @@
     "outputs": 1,
     "wires": [
       [
-        "ft-n01-0565"
+        "ft-n01-0582"
       ]
     ],
     "x": 790,
     "y": 730
   },
   {
-    "id": "ft-n01-0565",
+    "id": "ft-n01-0582",
     "z": "ft-tab-overview",
     "type": "function",
     "name": "raise event",
@@ -10525,17 +10883,17 @@
     "libs": [],
     "wires": [
       [
-        "ft-n01-0560"
+        "ft-n01-0577"
       ],
       [
-        "ft-n01-0546"
+        "ft-n01-0563"
       ]
     ],
     "x": 1008,
     "y": 730
   },
   {
-    "id": "ft-n01-0546",
+    "id": "ft-n01-0563",
     "type": "link out",
     "z": "ft-tab-overview",
     "name": "N01 result",
@@ -10545,7 +10903,7 @@
     "y": 730
   },
   {
-    "id": "ft-z01-0566",
+    "id": "ft-z01-0583",
     "type": "comment",
     "z": "ft-tab-msh",
     "name": "Z01 - cleanup: reset test data",
@@ -10555,21 +10913,21 @@
     "y": 1340
   },
   {
-    "id": "ft-z01-0567",
+    "id": "ft-z01-0584",
     "type": "link in",
     "z": "ft-tab-msh",
     "name": "FT Z01",
     "links": [],
     "wires": [
       [
-        "ft-z01-0569"
+        "ft-z01-0586"
       ]
     ],
     "x": 75,
     "y": 1390
   },
   {
-    "id": "ft-z01-0569",
+    "id": "ft-z01-0586",
     "z": "ft-tab-msh",
     "type": "function",
     "name": "prep",
@@ -10582,17 +10940,17 @@
     "libs": [],
     "wires": [
       [
-        "ft-z01-0570"
+        "ft-z01-0587"
       ],
       [
-        "ft-z01-0568"
+        "ft-z01-0585"
       ]
     ],
     "x": 200,
     "y": 1390
   },
   {
-    "id": "ft-z01-0570",
+    "id": "ft-z01-0587",
     "z": "ft-tab-msh",
     "type": "opcua-client",
     "name": "method",
@@ -10609,14 +10967,14 @@
     "unwrapSingle": false,
     "wires": [
       [
-        "ft-z01-0571"
+        "ft-z01-0588"
       ]
     ],
     "x": 366,
     "y": 1390
   },
   {
-    "id": "ft-z01-0571",
+    "id": "ft-z01-0588",
     "z": "ft-tab-msh",
     "type": "function",
     "name": "mid",
@@ -10629,17 +10987,17 @@
     "libs": [],
     "wires": [
       [
-        "ft-z01-0572"
+        "ft-z01-0589"
       ],
       [
-        "ft-z01-0568"
+        "ft-z01-0585"
       ]
     ],
     "x": 531,
     "y": 1390
   },
   {
-    "id": "ft-z01-0572",
+    "id": "ft-z01-0589",
     "z": "ft-tab-msh",
     "type": "opcua-client",
     "name": "writemultiple",
@@ -10656,14 +11014,14 @@
     "unwrapSingle": false,
     "wires": [
       [
-        "ft-z01-0573"
+        "ft-z01-0590"
       ]
     ],
     "x": 726,
     "y": 1390
   },
   {
-    "id": "ft-z01-0573",
+    "id": "ft-z01-0590",
     "z": "ft-tab-msh",
     "type": "function",
     "name": "chk",
@@ -10676,14 +11034,14 @@
     "libs": [],
     "wires": [
       [
-        "ft-z01-0568"
+        "ft-z01-0585"
       ]
     ],
     "x": 922,
     "y": 1390
   },
   {
-    "id": "ft-z01-0568",
+    "id": "ft-z01-0585",
     "type": "link out",
     "z": "ft-tab-msh",
     "name": "Z01 result",
@@ -10698,15 +11056,15 @@
     "z": "ft-tab-overview",
     "name": "test code exceptions",
     "scope": [
-      "ft-n01-0547",
-      "ft-n01-0550",
-      "ft-n01-0552",
-      "ft-n01-0554",
-      "ft-n01-0556",
-      "ft-n01-0559",
-      "ft-n01-0561",
-      "ft-n01-0563",
-      "ft-n01-0565"
+      "ft-n01-0564",
+      "ft-n01-0567",
+      "ft-n01-0569",
+      "ft-n01-0571",
+      "ft-n01-0573",
+      "ft-n01-0576",
+      "ft-n01-0578",
+      "ft-n01-0580",
+      "ft-n01-0582"
     ],
     "uncaught": false,
     "x": 1250,
@@ -10989,9 +11347,9 @@
       "ft-s03-0277",
       "ft-h01-0281",
       "ft-h01-0283",
-      "ft-z01-0569",
-      "ft-z01-0571",
-      "ft-z01-0573"
+      "ft-z01-0586",
+      "ft-z01-0588",
+      "ft-z01-0590"
     ],
     "uncaught": false,
     "x": 1250,
@@ -11133,8 +11491,14 @@
       "ft-sv10-0423",
       "ft-sv10-0424",
       "ft-sv10-0426",
-      "ft-sv11-0431",
-      "ft-sv11-0432"
+      "ft-sv12-0431",
+      "ft-sv12-0432",
+      "ft-sv12-0435",
+      "ft-sv13-0440",
+      "ft-sv13-0441",
+      "ft-sv13-0443",
+      "ft-sv11-0448",
+      "ft-sv11-0449"
     ],
     "uncaught": false,
     "x": 1250,
@@ -11181,18 +11545,18 @@
     "z": "ft-tab-sec",
     "name": "test code exceptions",
     "scope": [
-      "ft-au01-0437",
-      "ft-au01-0439",
-      "ft-au02-0443",
-      "ft-au02-0445",
-      "ft-au03-0449",
-      "ft-au03-0451",
-      "ft-sec01-0455",
-      "ft-sec01-0457",
-      "ft-sec02-0461",
-      "ft-sec02-0463",
-      "ft-sec03-0467",
-      "ft-sec03-0469"
+      "ft-au01-0454",
+      "ft-au01-0456",
+      "ft-au02-0460",
+      "ft-au02-0462",
+      "ft-au03-0466",
+      "ft-au03-0468",
+      "ft-sec01-0472",
+      "ft-sec01-0474",
+      "ft-sec02-0478",
+      "ft-sec02-0480",
+      "ft-sec03-0484",
+      "ft-sec03-0486"
     ],
     "uncaught": false,
     "x": 1250,
@@ -11239,29 +11603,29 @@
     "z": "ft-tab-pubsub",
     "name": "test code exceptions",
     "scope": [
-      "ft-p01-0473",
-      "ft-p01-0476",
-      "ft-p02-0480",
-      "ft-p02-0483",
-      "ft-p03-0487",
-      "ft-p03-0490",
-      "ft-p04-0494",
-      "ft-p04-0498",
-      "ft-p05-0502",
-      "ft-p05-0505",
-      "ft-p06-0509",
-      "ft-p06-0512",
-      "ft-p07-0516",
-      "ft-p07-0520",
-      "ft-p07-0521",
-      "ft-p07-0523",
-      "ft-p08-0527",
-      "ft-p08-0531",
-      "ft-p08-0532",
-      "ft-p08-0534",
-      "ft-p09-0538",
-      "ft-p09-0541",
-      "ft-p09-0543"
+      "ft-p01-0490",
+      "ft-p01-0493",
+      "ft-p02-0497",
+      "ft-p02-0500",
+      "ft-p03-0504",
+      "ft-p03-0507",
+      "ft-p04-0511",
+      "ft-p04-0515",
+      "ft-p05-0519",
+      "ft-p05-0522",
+      "ft-p06-0526",
+      "ft-p06-0529",
+      "ft-p07-0533",
+      "ft-p07-0537",
+      "ft-p07-0538",
+      "ft-p07-0540",
+      "ft-p08-0544",
+      "ft-p08-0548",
+      "ft-p08-0549",
+      "ft-p08-0551",
+      "ft-p09-0555",
+      "ft-p09-0558",
+      "ft-p09-0560"
     ],
     "uncaught": false,
     "x": 1250,
@@ -11332,7 +11696,7 @@
     "type": "function",
     "z": "ft-tab-control",
     "name": "dispatcher",
-    "func": "// Generated by test/functional/build-flow.js\nconst TESTS = [\n  {\n    \"id\": \"C01\",\n    \"name\": \"connect on first message and read ServerStatus.State\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C02\",\n    \"name\": \"reset test data (Methods.ResetAll and arrays)\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C03\",\n    \"name\": \"read Double via msg.topic\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C04\",\n    \"name\": \"read Int32 via msg.nodeId\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C05\",\n    \"name\": \"read all scalar data types in one readmultiple\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C06\",\n    \"name\": \"read Int32, Double, String and Boolean arrays\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C07\",\n    \"name\": \"read structure (ExtensionObject) SensorReading as JSON\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C08\",\n    \"name\": \"read structure array SensorReadingArray\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C09\",\n    \"name\": \"read an Object node returns its attributes\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C10\",\n    \"name\": \"readmultiple with msg.payload name map\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C11\",\n    \"name\": \"readmultiple with msg.unwrapSingle returns a scalar\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C12\",\n    \"name\": \"read an unknown NodeId reports BadNodeIdUnknown\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C13\",\n    \"name\": \"read with a malformed NodeId is rejected\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C14\",\n    \"name\": \"read without NodeId is rejected\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"W01\",\n    \"name\": \"write Double with explicit datatype and read back\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"W02\",\n    \"name\": \"write Float with datatype Float and read back\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"W03\",\n    \"name\": \"writemultiple String, Boolean, Int32 via msg.items\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"W04\",\n    \"name\": \"writemultiple with msg.payload object form\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"W05\",\n    \"name\": \"write Int32 array and read back\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"W06\",\n    \"name\": \"write String array without datatype and read back\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"W07\",\n    \"name\": \"write structure SensorReading from plain JSON and read back\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"W08\",\n    \"name\": \"write structure array SensorReadingArray and read back\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"W09\",\n    \"name\": \"write to a read-only variable is refused by the server\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"W10\",\n    \"name\": \"write without msg.payload is rejected\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"W11\",\n    \"name\": \"write a value that does not fit the datatype is rejected\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"W12\",\n    \"name\": \"auto mode writes a fractional number as Double (documented BadTypeMismatch on Float)\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"B01\",\n    \"name\": \"browse TestData lists all test folders\",\n    \"tab\": \"FT Browse and Discovery\"\n  },\n  {\n    \"id\": \"B02\",\n    \"name\": \"browse without NodeId starts at RootFolder\",\n    \"tab\": \"FT Browse and Discovery\"\n  },\n  {\n    \"id\": \"B03\",\n    \"name\": \"browse Methods returns Method nodes\",\n    \"tab\": \"FT Browse and Discovery\"\n  },\n  {\n    \"id\": \"B04\",\n    \"name\": \"readattribute BrowseName\",\n    \"tab\": \"FT Browse and Discovery\"\n  },\n  {\n    \"id\": \"B05\",\n    \"name\": \"readattribute DisplayName\",\n    \"tab\": \"FT Browse and Discovery\"\n  },\n  {\n    \"id\": \"B06\",\n    \"name\": \"readattribute NodeClass\",\n    \"tab\": \"FT Browse and Discovery\"\n  },\n  {\n    \"id\": \"B07\",\n    \"name\": \"translatebrowsepath resolves a path to its NodeId\",\n    \"tab\": \"FT Browse and Discovery\"\n  },\n  {\n    \"id\": \"B08\",\n    \"name\": \"registernodes and unregisternodes\",\n    \"tab\": \"FT Browse and Discovery\"\n  },\n  {\n    \"id\": \"B09\",\n    \"name\": \"getendpoints lists all security modes and policies\",\n    \"tab\": \"FT Browse and Discovery\"\n  },\n  {\n    \"id\": \"M01\",\n    \"name\": \"call Methods.Add(3, 4) with typed arguments\",\n    \"tab\": \"FT Methods, Subscriptions, History\"\n  },\n  {\n    \"id\": \"M02\",\n    \"name\": \"call Methods.Multiply(2.5, 4) with arguments in msg.payload\",\n    \"tab\": \"FT Methods, Subscriptions, History\"\n  },\n  {\n    \"id\": \"M03\",\n    \"name\": \"method call with a missing argument is refused\",\n    \"tab\": \"FT Methods, Subscriptions, History\"\n  },\n  {\n    \"id\": \"M04\",\n    \"name\": \"method call without methodNodeId is rejected\",\n    \"tab\": \"FT Methods, Subscriptions, History\"\n  },\n  {\n    \"id\": \"S01\",\n    \"name\": \"subscribe Dynamic.Ramp, receive changes, unsubscribe\",\n    \"tab\": \"FT Methods, Subscriptions, History\"\n  },\n  {\n    \"id\": \"S02\",\n    \"name\": \"subscribe Writable.Counter and see a write arrive\",\n    \"tab\": \"FT Methods, Subscriptions, History\"\n  },\n  {\n    \"id\": \"S03\",\n    \"name\": \"unsubscribe a NodeId that is not subscribed\",\n    \"tab\": \"FT Methods, Subscriptions, History\"\n  },\n  {\n    \"id\": \"H01\",\n    \"name\": \"history read of the historized Dynamic.Ramp\",\n    \"tab\": \"FT Methods, Subscriptions, History\"\n  },\n  {\n    \"id\": \"I01\",\n    \"name\": \"two chained opcua-item collectors feed one readmultiple\",\n    \"tab\": \"FT Item, Browser, Method, Browse Client\"\n  },\n  {\n    \"id\": \"I02\",\n    \"name\": \"opcua-item in single mode sets msg.topic\",\n    \"tab\": \"FT Item, Browser, Method, Browse Client\"\n  },\n  {\n    \"id\": \"I03\",\n    \"name\": \"opcua-item with operation write writes msg.payload\",\n    \"tab\": \"FT Item, Browser, Method, Browse Client\"\n  },\n  {\n    \"id\": \"I04\",\n    \"name\": \"opcua-item with unwrapSingle returns a scalar\",\n    \"tab\": \"FT Item, Browser, Method, Browse Client\"\n  },\n  {\n    \"id\": \"OB01\",\n    \"name\": \"opcua-browser browses its configured start node\",\n    \"tab\": \"FT Item, Browser, Method, Browse Client\"\n  },\n  {\n    \"id\": \"OB02\",\n    \"name\": \"opcua-browser recursive browse of Machine\",\n    \"tab\": \"FT Item, Browser, Method, Browse Client\"\n  },\n  {\n    \"id\": \"OM01\",\n    \"name\": \"opcua-method calls its configured method\",\n    \"tab\": \"FT Item, Browser, Method, Browse Client\"\n  },\n  {\n    \"id\": \"OM02\",\n    \"name\": \"opcua-method takes the method from msg.methodNodeId\",\n    \"tab\": \"FT Item, Browser, Method, Browse Client\"\n  },\n  {\n    \"id\": \"BC01\",\n    \"name\": \"opcua-browse-client reads its selected items\",\n    \"tab\": \"FT Item, Browser, Method, Browse Client\"\n  },\n  {\n    \"id\": \"BC02\",\n    \"name\": \"opcua-browse-client subscribe and unsubscribe\",\n    \"tab\": \"FT Item, Browser, Method, Browse Client\"\n  },\n  {\n    \"id\": \"SV01\",\n    \"name\": \"getServerInfo\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"SV02\",\n    \"name\": \"getNamespaceIndex\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"SV03\",\n    \"name\": \"addFolder\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"SV04\",\n    \"name\": \"addObject and addVariable, then read it with a client\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"SV05\",\n    \"name\": \"setValue on the server is seen by a client\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"SV06\",\n    \"name\": \"setWritable, then a client writes and reads back\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"SV07\",\n    \"name\": \"addMethod with the default handler and call it\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"SV08\",\n    \"name\": \"addMethod with msg.func is refused while it is disabled\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"SV09\",\n    \"name\": \"raiseEvent on the server reaches an opcua-event subscriber\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"SV10\",\n    \"name\": \"deleteNode removes the variable for clients\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"SV11\",\n    \"name\": \"an unknown server command is rejected\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"AU01\",\n    \"name\": \"username/password admin\",\n    \"tab\": \"FT Security and Authentication\"\n  },\n  {\n    \"id\": \"AU02\",\n    \"name\": \"username/password operator\",\n    \"tab\": \"FT Security and Authentication\"\n  },\n  {\n    \"id\": \"AU03\",\n    \"name\": \"a wrong password is refused\",\n    \"tab\": \"FT Security and Authentication\"\n  },\n  {\n    \"id\": \"SEC01\",\n    \"name\": \"SignAndEncrypt with Basic256Sha256\",\n    \"tab\": \"FT Security and Authentication\"\n  },\n  {\n    \"id\": \"SEC02\",\n    \"name\": \"Sign with Aes128_Sha256_RsaOaep\",\n    \"tab\": \"FT Security and Authentication\"\n  },\n  {\n    \"id\": \"SEC03\",\n    \"name\": \"SignAndEncrypt with Aes256_Sha256_RsaPss as admin\",\n    \"tab\": \"FT Security and Authentication\"\n  },\n  {\n    \"id\": \"P01\",\n    \"name\": \"UDP-UADP round trip of all scalar field types\",\n    \"tab\": \"FT PubSub\"\n  },\n  {\n    \"id\": \"P02\",\n    \"name\": \"MQTT-UADP round trip\",\n    \"tab\": \"FT PubSub\"\n  },\n  {\n    \"id\": \"P03\",\n    \"name\": \"MQTT-JSON round trip with numeric PublisherId\",\n    \"tab\": \"FT PubSub\"\n  },\n  {\n    \"id\": \"P04\",\n    \"name\": \"one publisher with two DataSetWriters, one subscriber per writer\",\n    \"tab\": \"FT PubSub\"\n  },\n  {\n    \"id\": \"P05\",\n    \"name\": \"UDP chunking of a 2000 character string with MTU 200\",\n    \"tab\": \"FT PubSub\"\n  },\n  {\n    \"id\": \"P06\",\n    \"name\": \"UDP PublisherId of type UInt32\",\n    \"tab\": \"FT PubSub\"\n  },\n  {\n    \"id\": \"P07\",\n    \"name\": \"subscriber filter drops a foreign WriterGroup\",\n    \"tab\": \"FT PubSub\"\n  },\n  {\n    \"id\": \"P08\",\n    \"name\": \"ConfigurationVersion mismatch suppresses the DataSet\",\n    \"tab\": \"FT PubSub\"\n  },\n  {\n    \"id\": \"P09\",\n    \"name\": \"cyclic publisher sends a keyframe, then KeepAlives\",\n    \"tab\": \"FT PubSub\"\n  },\n  {\n    \"id\": \"N01\",\n    \"name\": \"every node type of the package in one chain\",\n    \"tab\": \"FT Node Overview\"\n  },\n  {\n    \"id\": \"Z01\",\n    \"name\": \"cleanup: reset test data\",\n    \"tab\": \"FT Methods, Subscriptions, History\"\n  }\n];\n\nfunction now() {\n  return new Date().toISOString();\n}\n\nfunction next(state, index) {\n  state.index = index;\n  if (index >= TESTS.length) {\n    const results = global.get(\"ft_results\") || [];\n    const failed = results.filter((r) => !r.ok);\n    state.running = false;\n    state.finishedAt = now();\n    state.passed = results.length - failed.length;\n    state.failed = failed.length;\n    global.set(\"ft_active\", null);\n    global.set(\"ft_state\", state);\n    node.status({\n      fill: failed.length ? \"red\" : \"green\",\n      shape: \"dot\",\n      text: state.passed + \" passed, \" + state.failed + \" failed\",\n    });\n    return [null, { payload: { state, results } }];\n  }\n  const t = TESTS[index];\n  state.testStartedAt = Date.now();\n  global.set(\"ft_state\", state);\n  global.set(\"ft_active\", t.id);\n  node.status({ fill: \"blue\", shape: \"dot\", text: \"running \" + t.id + \" (\" + (index + 1) + \"/\" + TESTS.length + \")\" });\n  return [{ target: \"FT \" + t.id, ftTest: t }, null];\n}\n\nif (msg.ftStart) {\n  global.set(\"ft_results\", []);\n  global.set(\"ft_run\", Date.now().toString(36));\n  const state = {\n    running: true,\n    runId: global.get(\"ft_run\"),\n    startedAt: now(),\n    finishedAt: null,\n    total: TESTS.length,\n    index: -1,\n  };\n  node.log(\"[FT] starting \" + TESTS.length + \" tests\");\n  return next(state, 0);\n}\n\nconst state = global.get(\"ft_state\");\nif (!state || !state.running) return null;\nconst cur = TESTS[state.index];\n\nlet result;\nif (msg.ft && msg.ft.id === cur.id) {\n  result = { id: cur.id, ok: !!msg.ft.ok, detail: msg.ft.detail || \"\" };\n} else if (msg.error) {\n  // link call timeout or a missing target\n  const reason = msg.error.message || String(msg.error);\n  result = {\n    id: cur.id,\n    ok: false,\n    detail: reason === \"timeout\" ? \"no result within 30 s\" : \"no result: \" + reason,\n  };\n} else {\n  return null;\n}\nresult.name = cur.name;\nresult.tab = cur.tab;\nresult.durationMs = Date.now() - state.testStartedAt;\n\nconst results = global.get(\"ft_results\") || [];\nresults.push(result);\nglobal.set(\"ft_results\", results);\nnode.log(\"[FT] \" + (result.ok ? \"PASS\" : \"FAIL\") + \" \" + result.id + \" \" + result.name + (result.detail ? \" - \" + result.detail : \"\"));\nreturn next(state, state.index + 1);\n",
+    "func": "// Generated by test/functional/build-flow.js\nconst TESTS = [\n  {\n    \"id\": \"C01\",\n    \"name\": \"connect on first message and read ServerStatus.State\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C02\",\n    \"name\": \"reset test data (Methods.ResetAll and arrays)\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C03\",\n    \"name\": \"read Double via msg.topic\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C04\",\n    \"name\": \"read Int32 via msg.nodeId\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C05\",\n    \"name\": \"read all scalar data types in one readmultiple\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C06\",\n    \"name\": \"read Int32, Double, String and Boolean arrays\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C07\",\n    \"name\": \"read structure (ExtensionObject) SensorReading as JSON\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C08\",\n    \"name\": \"read structure array SensorReadingArray\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C09\",\n    \"name\": \"read an Object node returns its attributes\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C10\",\n    \"name\": \"readmultiple with msg.payload name map\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C11\",\n    \"name\": \"readmultiple with msg.unwrapSingle returns a scalar\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C12\",\n    \"name\": \"read an unknown NodeId reports BadNodeIdUnknown\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C13\",\n    \"name\": \"read with a malformed NodeId is rejected\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"C14\",\n    \"name\": \"read without NodeId is rejected\",\n    \"tab\": \"FT Client Read\"\n  },\n  {\n    \"id\": \"W01\",\n    \"name\": \"write Double with explicit datatype and read back\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"W02\",\n    \"name\": \"write Float with datatype Float and read back\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"W03\",\n    \"name\": \"writemultiple String, Boolean, Int32 via msg.items\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"W04\",\n    \"name\": \"writemultiple with msg.payload object form\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"W05\",\n    \"name\": \"write Int32 array and read back\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"W06\",\n    \"name\": \"write String array without datatype and read back\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"W07\",\n    \"name\": \"write structure SensorReading from plain JSON and read back\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"W08\",\n    \"name\": \"write structure array SensorReadingArray and read back\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"W09\",\n    \"name\": \"write to a read-only variable is refused by the server\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"W10\",\n    \"name\": \"write without msg.payload is rejected\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"W11\",\n    \"name\": \"write a value that does not fit the datatype is rejected\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"W12\",\n    \"name\": \"auto mode writes a fractional number as Double (documented BadTypeMismatch on Float)\",\n    \"tab\": \"FT Client Write\"\n  },\n  {\n    \"id\": \"B01\",\n    \"name\": \"browse TestData lists all test folders\",\n    \"tab\": \"FT Browse and Discovery\"\n  },\n  {\n    \"id\": \"B02\",\n    \"name\": \"browse without NodeId starts at RootFolder\",\n    \"tab\": \"FT Browse and Discovery\"\n  },\n  {\n    \"id\": \"B03\",\n    \"name\": \"browse Methods returns Method nodes\",\n    \"tab\": \"FT Browse and Discovery\"\n  },\n  {\n    \"id\": \"B04\",\n    \"name\": \"readattribute BrowseName\",\n    \"tab\": \"FT Browse and Discovery\"\n  },\n  {\n    \"id\": \"B05\",\n    \"name\": \"readattribute DisplayName\",\n    \"tab\": \"FT Browse and Discovery\"\n  },\n  {\n    \"id\": \"B06\",\n    \"name\": \"readattribute NodeClass\",\n    \"tab\": \"FT Browse and Discovery\"\n  },\n  {\n    \"id\": \"B07\",\n    \"name\": \"translatebrowsepath resolves a path to its NodeId\",\n    \"tab\": \"FT Browse and Discovery\"\n  },\n  {\n    \"id\": \"B08\",\n    \"name\": \"registernodes and unregisternodes\",\n    \"tab\": \"FT Browse and Discovery\"\n  },\n  {\n    \"id\": \"B09\",\n    \"name\": \"getendpoints lists all security modes and policies\",\n    \"tab\": \"FT Browse and Discovery\"\n  },\n  {\n    \"id\": \"M01\",\n    \"name\": \"call Methods.Add(3, 4) with typed arguments\",\n    \"tab\": \"FT Methods, Subscriptions, History\"\n  },\n  {\n    \"id\": \"M02\",\n    \"name\": \"call Methods.Multiply(2.5, 4) with arguments in msg.payload\",\n    \"tab\": \"FT Methods, Subscriptions, History\"\n  },\n  {\n    \"id\": \"M03\",\n    \"name\": \"method call with a missing argument is refused\",\n    \"tab\": \"FT Methods, Subscriptions, History\"\n  },\n  {\n    \"id\": \"M04\",\n    \"name\": \"method call without methodNodeId is rejected\",\n    \"tab\": \"FT Methods, Subscriptions, History\"\n  },\n  {\n    \"id\": \"S01\",\n    \"name\": \"subscribe Dynamic.Ramp, receive changes, unsubscribe\",\n    \"tab\": \"FT Methods, Subscriptions, History\"\n  },\n  {\n    \"id\": \"S02\",\n    \"name\": \"subscribe Writable.Counter and see a write arrive\",\n    \"tab\": \"FT Methods, Subscriptions, History\"\n  },\n  {\n    \"id\": \"S03\",\n    \"name\": \"unsubscribe a NodeId that is not subscribed\",\n    \"tab\": \"FT Methods, Subscriptions, History\"\n  },\n  {\n    \"id\": \"H01\",\n    \"name\": \"history read of the historized Dynamic.Ramp\",\n    \"tab\": \"FT Methods, Subscriptions, History\"\n  },\n  {\n    \"id\": \"I01\",\n    \"name\": \"two chained opcua-item collectors feed one readmultiple\",\n    \"tab\": \"FT Item, Browser, Method, Browse Client\"\n  },\n  {\n    \"id\": \"I02\",\n    \"name\": \"opcua-item in single mode sets msg.topic\",\n    \"tab\": \"FT Item, Browser, Method, Browse Client\"\n  },\n  {\n    \"id\": \"I03\",\n    \"name\": \"opcua-item with operation write writes msg.payload\",\n    \"tab\": \"FT Item, Browser, Method, Browse Client\"\n  },\n  {\n    \"id\": \"I04\",\n    \"name\": \"opcua-item with unwrapSingle returns a scalar\",\n    \"tab\": \"FT Item, Browser, Method, Browse Client\"\n  },\n  {\n    \"id\": \"OB01\",\n    \"name\": \"opcua-browser browses its configured start node\",\n    \"tab\": \"FT Item, Browser, Method, Browse Client\"\n  },\n  {\n    \"id\": \"OB02\",\n    \"name\": \"opcua-browser recursive browse of Machine\",\n    \"tab\": \"FT Item, Browser, Method, Browse Client\"\n  },\n  {\n    \"id\": \"OM01\",\n    \"name\": \"opcua-method calls its configured method\",\n    \"tab\": \"FT Item, Browser, Method, Browse Client\"\n  },\n  {\n    \"id\": \"OM02\",\n    \"name\": \"opcua-method takes the method from msg.methodNodeId\",\n    \"tab\": \"FT Item, Browser, Method, Browse Client\"\n  },\n  {\n    \"id\": \"BC01\",\n    \"name\": \"opcua-browse-client reads its selected items\",\n    \"tab\": \"FT Item, Browser, Method, Browse Client\"\n  },\n  {\n    \"id\": \"BC02\",\n    \"name\": \"opcua-browse-client subscribe and unsubscribe\",\n    \"tab\": \"FT Item, Browser, Method, Browse Client\"\n  },\n  {\n    \"id\": \"SV01\",\n    \"name\": \"getServerInfo\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"SV02\",\n    \"name\": \"getNamespaceIndex\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"SV03\",\n    \"name\": \"addFolder\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"SV04\",\n    \"name\": \"addObject and addVariable, then read it with a client\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"SV05\",\n    \"name\": \"setValue on the server is seen by a client\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"SV06\",\n    \"name\": \"setWritable, then a client writes and reads back\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"SV07\",\n    \"name\": \"addMethod with the default handler and call it\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"SV08\",\n    \"name\": \"addMethod with msg.func is refused while it is disabled\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"SV09\",\n    \"name\": \"raiseEvent on the server reaches an opcua-event subscriber\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"SV10\",\n    \"name\": \"deleteNode removes the variable for clients\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"SV12\",\n    \"name\": \"a client write reaches the flow on the server's second output\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"SV13\",\n    \"name\": \"a method call answered by the flow (msg.handler flow)\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"SV11\",\n    \"name\": \"an unknown server command is rejected\",\n    \"tab\": \"FT Embedded Server and Events\"\n  },\n  {\n    \"id\": \"AU01\",\n    \"name\": \"username/password admin\",\n    \"tab\": \"FT Security and Authentication\"\n  },\n  {\n    \"id\": \"AU02\",\n    \"name\": \"username/password operator\",\n    \"tab\": \"FT Security and Authentication\"\n  },\n  {\n    \"id\": \"AU03\",\n    \"name\": \"a wrong password is refused\",\n    \"tab\": \"FT Security and Authentication\"\n  },\n  {\n    \"id\": \"SEC01\",\n    \"name\": \"SignAndEncrypt with Basic256Sha256\",\n    \"tab\": \"FT Security and Authentication\"\n  },\n  {\n    \"id\": \"SEC02\",\n    \"name\": \"Sign with Aes128_Sha256_RsaOaep\",\n    \"tab\": \"FT Security and Authentication\"\n  },\n  {\n    \"id\": \"SEC03\",\n    \"name\": \"SignAndEncrypt with Aes256_Sha256_RsaPss as admin\",\n    \"tab\": \"FT Security and Authentication\"\n  },\n  {\n    \"id\": \"P01\",\n    \"name\": \"UDP-UADP round trip of all scalar field types\",\n    \"tab\": \"FT PubSub\"\n  },\n  {\n    \"id\": \"P02\",\n    \"name\": \"MQTT-UADP round trip\",\n    \"tab\": \"FT PubSub\"\n  },\n  {\n    \"id\": \"P03\",\n    \"name\": \"MQTT-JSON round trip with numeric PublisherId\",\n    \"tab\": \"FT PubSub\"\n  },\n  {\n    \"id\": \"P04\",\n    \"name\": \"one publisher with two DataSetWriters, one subscriber per writer\",\n    \"tab\": \"FT PubSub\"\n  },\n  {\n    \"id\": \"P05\",\n    \"name\": \"UDP chunking of a 2000 character string with MTU 200\",\n    \"tab\": \"FT PubSub\"\n  },\n  {\n    \"id\": \"P06\",\n    \"name\": \"UDP PublisherId of type UInt32\",\n    \"tab\": \"FT PubSub\"\n  },\n  {\n    \"id\": \"P07\",\n    \"name\": \"subscriber filter drops a foreign WriterGroup\",\n    \"tab\": \"FT PubSub\"\n  },\n  {\n    \"id\": \"P08\",\n    \"name\": \"ConfigurationVersion mismatch suppresses the DataSet\",\n    \"tab\": \"FT PubSub\"\n  },\n  {\n    \"id\": \"P09\",\n    \"name\": \"cyclic publisher sends a keyframe, then KeepAlives\",\n    \"tab\": \"FT PubSub\"\n  },\n  {\n    \"id\": \"N01\",\n    \"name\": \"every node type of the package in one chain\",\n    \"tab\": \"FT Node Overview\"\n  },\n  {\n    \"id\": \"Z01\",\n    \"name\": \"cleanup: reset test data\",\n    \"tab\": \"FT Methods, Subscriptions, History\"\n  }\n];\n\nfunction now() {\n  return new Date().toISOString();\n}\n\nfunction next(state, index) {\n  state.index = index;\n  if (index >= TESTS.length) {\n    const results = global.get(\"ft_results\") || [];\n    const failed = results.filter((r) => !r.ok);\n    state.running = false;\n    state.finishedAt = now();\n    state.passed = results.length - failed.length;\n    state.failed = failed.length;\n    global.set(\"ft_active\", null);\n    global.set(\"ft_state\", state);\n    node.status({\n      fill: failed.length ? \"red\" : \"green\",\n      shape: \"dot\",\n      text: state.passed + \" passed, \" + state.failed + \" failed\",\n    });\n    return [null, { payload: { state, results } }];\n  }\n  const t = TESTS[index];\n  state.testStartedAt = Date.now();\n  global.set(\"ft_state\", state);\n  global.set(\"ft_active\", t.id);\n  node.status({ fill: \"blue\", shape: \"dot\", text: \"running \" + t.id + \" (\" + (index + 1) + \"/\" + TESTS.length + \")\" });\n  return [{ target: \"FT \" + t.id, ftTest: t }, null];\n}\n\nif (msg.ftStart) {\n  global.set(\"ft_results\", []);\n  global.set(\"ft_run\", Date.now().toString(36));\n  const state = {\n    running: true,\n    runId: global.get(\"ft_run\"),\n    startedAt: now(),\n    finishedAt: null,\n    total: TESTS.length,\n    index: -1,\n  };\n  node.log(\"[FT] starting \" + TESTS.length + \" tests\");\n  return next(state, 0);\n}\n\nconst state = global.get(\"ft_state\");\nif (!state || !state.running) return null;\nconst cur = TESTS[state.index];\n\nlet result;\nif (msg.ft && msg.ft.id === cur.id) {\n  result = { id: cur.id, ok: !!msg.ft.ok, detail: msg.ft.detail || \"\" };\n} else if (msg.error) {\n  // link call timeout or a missing target\n  const reason = msg.error.message || String(msg.error);\n  result = {\n    id: cur.id,\n    ok: false,\n    detail: reason === \"timeout\" ? \"no result within 30 s\" : \"no result: \" + reason,\n  };\n} else {\n  return null;\n}\nresult.name = cur.name;\nresult.tab = cur.tab;\nresult.durationMs = Date.now() - state.testStartedAt;\n\nconst results = global.get(\"ft_results\") || [];\nresults.push(result);\nglobal.set(\"ft_results\", results);\nnode.log(\"[FT] \" + (result.ok ? \"PASS\" : \"FAIL\") + \" \" + result.id + \" \" + result.name + (result.detail ? \" - \" + result.detail : \"\"));\nreturn next(state, state.index + 1);\n",
     "outputs": 2,
     "timeout": 0,
     "noerr": 0,
@@ -11474,7 +11838,7 @@
     "id": "ft-control-cmt",
     "type": "comment",
     "z": "ft-tab-control",
-    "name": "81 tests. Results: debug sidebar, [FT] log lines, GET /opcua-functest/results",
+    "name": "83 tests. Results: debug sidebar, [FT] log lines, GET /opcua-functest/results",
     "info": "",
     "x": 330,
     "y": 30,
@@ -11494,8 +11858,8 @@
     "id": "ft-ov-opcua-client",
     "type": "comment",
     "z": "ft-tab-overview",
-    "name": "opcua-client: 74 in the flow, used by 60 tests",
-    "info": "Tests using opcua-client:\n\nC01, C02, C03, C04, C05, C06, C07, C08, C09, C10, C11, C12, C13, C14, W01, W02, W03, W04, W05, W06, W07, W08, W09, W10, W11, W12, B01, B02, B03, B04, B05, B06, B07, B08, B09, M01, M02, M03, M04, S01, S02, S03, H01, I01, I02, I03, I04, SV04, SV05, SV06, SV07, SV10, AU01, AU02, AU03, SEC01, SEC02, SEC03, N01, Z01",
+    "name": "opcua-client: 76 in the flow, used by 62 tests",
+    "info": "Tests using opcua-client:\n\nC01, C02, C03, C04, C05, C06, C07, C08, C09, C10, C11, C12, C13, C14, W01, W02, W03, W04, W05, W06, W07, W08, W09, W10, W11, W12, B01, B02, B03, B04, B05, B06, B07, B08, B09, M01, M02, M03, M04, S01, S02, S03, H01, I01, I02, I03, I04, SV04, SV05, SV06, SV07, SV10, SV12, SV13, AU01, AU02, AU03, SEC01, SEC02, SEC03, N01, Z01",
     "x": 218,
     "y": 80,
     "wires": []
@@ -11524,8 +11888,8 @@
     "id": "ft-ov-opcua-endpoint",
     "type": "comment",
     "z": "ft-tab-overview",
-    "name": "opcua-endpoint (config node): 9 in the flow, used by 67 tests",
-    "info": "Tests using opcua-endpoint:\n\nC01, C02, C03, C04, C05, C06, C07, C08, C09, C10, C11, C12, C13, C14, W01, W02, W03, W04, W05, W06, W07, W08, W09, W10, W11, W12, B01, B02, B03, B04, B05, B06, B07, B08, B09, M01, M02, M03, M04, S01, S02, S03, H01, I01, I02, I03, I04, OB01, OB02, OM01, OM02, BC01, BC02, SV04, SV05, SV06, SV07, SV09, SV10, AU01, AU02, AU03, SEC01, SEC02, SEC03, N01, Z01",
+    "name": "opcua-endpoint (config node): 9 in the flow, used by 69 tests",
+    "info": "Tests using opcua-endpoint:\n\nC01, C02, C03, C04, C05, C06, C07, C08, C09, C10, C11, C12, C13, C14, W01, W02, W03, W04, W05, W06, W07, W08, W09, W10, W11, W12, B01, B02, B03, B04, B05, B06, B07, B08, B09, M01, M02, M03, M04, S01, S02, S03, H01, I01, I02, I03, I04, OB01, OB02, OM01, OM02, BC01, BC02, SV04, SV05, SV06, SV07, SV09, SV10, SV12, SV13, AU01, AU02, AU03, SEC01, SEC02, SEC03, N01, Z01",
     "x": 274,
     "y": 200,
     "wires": []

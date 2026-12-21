@@ -140,8 +140,9 @@ The server is node-opcua's `OPCUAServer`: the services (Read, Write, Browse,
 subscriptions, Call, GetEndpoints) and the standard address space (Server
 object, ServerStatus, ServerCapabilities) are node-opcua's. The table lists
 what the node configures and what a flow can do with it. Tests:
-integration-server-security, opcua-server-addmethod, opcua-server-setvalue,
-and the functional suite (two embedded servers).
+integration-server-security, integration-server-flow, server-flow-bridge,
+opcua-server-addmethod, opcua-server-setvalue, and the functional suite (two
+embedded servers).
 
 ## Transport and security (Core Server Facet)
 
@@ -177,11 +178,12 @@ and the functional suite (two embedded servers).
 | Feature | Status | Notes | Test |
 |---|---|---|---|
 | Folders, objects, variables of the built-in scalar types | yes | `addFolder`, `addObject`, `addVariable` | functional |
-| Arrays, structures, custom DataTypes and ObjectTypes | no | `addVariable` declares a scalar (no ValueRank or ArrayDimensions) | |
+| Arrays (ValueRank 1) | yes | `addVariable` with `msg.arrayType = "Array"` or an array value; clients may write index ranges | integration-server-flow |
+| Structures, custom DataTypes and ObjectTypes | no | | |
 | Load a nodeset (companion specifications) | no | | |
 | Values from the flow (`setValue`) | yes | | opcua-server-setvalue |
-| Writes by clients (`setWritable`) | partly | the value changes in the server; the flow is not told | integration-server-security |
-| Methods | partly | default answer or `msg.func` (opt-in); a call does not reach the flow | opcua-server-addmethod |
+| Writes by clients | yes | each accepted write goes to the flow (second output) with user and client | integration-server-flow |
+| Methods | yes | answered by the flow (`msg.handler = "flow"`, with timeout), by default outputs or by `msg.func` (opt-in); every call is reported | integration-server-flow, opcua-server-addmethod |
 | Subscriptions (DataChange) | yes | node-opcua | functional |
 | Events (`raiseEvent`, BaseEventType and subtypes) | yes | | functional |
 | Alarms and Conditions | no | | |

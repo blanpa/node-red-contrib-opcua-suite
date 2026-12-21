@@ -343,6 +343,7 @@ describe("opcua-server node", function () {
               `opc.tcp://test:${opts.port}/UA/NodeRED`;
             this.engine = {
               addressSpace: { getOwnNamespace: () => ({ index: 1 }) },
+              write: async () => [],
             };
           },
           Variant: function (o) {
@@ -492,6 +493,7 @@ describe("opcua-server node", function () {
                 getOwnNamespace: () => fakeNamespace,
                 findNode: (id) => fakeNodes[String(id)] || null,
               },
+              write: async () => [],
             };
           },
           Variant: function (o) {
@@ -502,6 +504,7 @@ describe("opcua-server node", function () {
           coerceLocalizedText: (t) => t,
           resolveNodeId: (s) => s,
           NodeClass: { Object: 1, Variable: 2, ObjectType: 8 },
+          VariantArrayType: { Scalar: 0, Array: 1, Matrix: 2 },
           AccessLevelFlag: { CurrentRead: 1, CurrentWrite: 2 },
         },
       };

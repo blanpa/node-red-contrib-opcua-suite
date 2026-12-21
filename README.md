@@ -268,14 +268,26 @@ Embedded OPC UA server. Starts automatically on deploy. Build the address space 
 | Command | Required fields | Description |
 |---|---|---|
 | `addFolder` | `msg.folderName` | Create a folder in the address space |
-| `addVariable` | `msg.variableName`, `msg.datatype` | Add a variable (optional: `msg.initialValue`) |
+| `addVariable` | `msg.variableName`, `msg.datatype` | Add a variable (optional: `msg.initialValue`; an array with `msg.arrayType = "Array"` or an array as initial value) |
 | `addObject` | `msg.objectName` | Add an object node |
-| `addMethod` | `msg.methodName`, `msg.parentNodeId` | Add a callable method under an object node (optional: `msg.inputArguments`, `msg.outputArguments`, `msg.func` — see the security note below) |
+| `addMethod` | `msg.methodName`, `msg.parentNodeId` | Add a callable method under an object node (optional: `msg.inputArguments`, `msg.outputArguments`; `msg.handler = "flow"` to answer calls in the flow, or `msg.func` — see the security note below) |
+| `methodResult` | `msg.callId`, `msg.payload` | Answer a method call (see below) |
 | `setValue` | `msg.nodeId`, `msg.payload` | Update a variable's value. `msg.datatype` is optional — the variable's own declared DataType is used when it is absent |
 | `setWritable` | `msg.nodeId` | Make a variable writable by clients |
 | `deleteNode` | `msg.nodeId` | Remove a node |
 | `raiseEvent` | `msg.sourceNodeId`, `msg.message` | Raise an event |
 | `getServerInfo` | — | Get session count, endpoint URL, server state |
+
+**Second output: what clients do.** Command results leave the first output. The second one reports client activity, by `msg.topic`:
+
+- `"write"` — a client wrote a value of a node the flow added and the server accepted it: `msg.nodeId`, `msg.browseName`, `msg.payload` (the value after the write; the whole array when the client wrote a part, given in `msg.indexRange`), `msg.dataType`, `msg.sourceTimestamp`, `msg.user` (`"anonymous"` or the user name) and `msg.client` (the client's ApplicationURI, with a certificate). Values the flow sets with `setValue` are not reported, refused writes neither.
+- `"call"` — a client called a method: `msg.methodName`, `msg.nodeId`, `msg.objectId`, `msg.payload` (input values), `msg.inputArguments` (`[{name, dataType, value}]`), `msg.user`, `msg.client`.
+
+**Answering method calls in the flow.** Add the method with `msg.handler = "flow"`. Each call comes out of the second output with `msg.callId` and `msg.command = "methodResult"` already set: put the output values in `msg.payload` (an array, or the value itself for one output argument) and send the message back to the server node. `msg.statusCode = "BadInvalidArgument"` (or any other status) answers with that status. Without an answer within *Method answer* (Limits, default 10 s) the client gets `BadTimeout`, and when the server stops `BadShutdown`. A method without `msg.handler` answers as before (default outputs or `msg.func`) and its calls are reported with the `msg.statusCode` it gave.
+
+```
+[OPC UA Server] ──output 2──> [function: msg.payload = msg.payload[0] + msg.payload[1]; return msg;] ──> back to [OPC UA Server]
+```
 
 #### Server security
 
@@ -289,8 +301,9 @@ Under **Security** in the node configuration:
 
 The roles apply to every node the flow adds, also later ones: the server
 sets the DefaultRolePermissions of its namespace. A logged-in client always
-has at least the rights of an anonymous one. Writing still needs a variable
-made writable with `setWritable`. X509 user tokens are not offered.
+has at least the rights of an anonymous one. Variables the flow adds are
+writable (node-opcua's default access level), so the role decides. X509 user
+tokens are not offered.
 
 **A server node from before these settings** keeps what it did: all modes and
 anonymous clients that may write and call methods. It logs a warning at

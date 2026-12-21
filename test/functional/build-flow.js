@@ -1671,7 +1671,56 @@ test("nodes", "BC02", "opcua-browse-client subscribe and unsubscribe", (c) => {
     anonymousAccess: "readwrite",
     x: 380,
     y: 90,
+    wires: [["ft-srv-reply"], ["ft-srv-activity"]],
+  });
+  // Command results go back to the link call. The answers to method calls
+  // (command methodResult) came from the activity node, not from a link
+  // call, so they end here.
+  add({
+    id: "ft-srv-reply",
+    type: "function",
+    z,
+    name: "not methodResult",
+    func: "return msg.command === 'methodResult' ? null : msg;",
+    outputs: 1,
+    timeout: 0,
+    noerr: 0,
+    initialize: "",
+    finalize: "",
+    libs: [],
+    x: 560,
+    y: 60,
     wires: [["ft-srv-out"]],
+  });
+  // Second output: client writes are kept for SV12, calls of the flow
+  // answered method "Add" (SV13) are answered and sent back.
+  add({
+    id: "ft-srv-activity",
+    type: "function",
+    z,
+    name: "client writes and calls",
+    func: [
+      "if (msg.topic === 'write') {",
+      "  const writes = global.get('ft_srv_writes') || [];",
+      "  writes.push({ nodeId: msg.nodeId, payload: msg.payload, dataType: msg.dataType, user: msg.user });",
+      "  global.set('ft_srv_writes', writes.slice(-50));",
+      "  return null;",
+      "}",
+      "if (msg.topic === 'call' && msg.callId && msg.methodName === 'Add') {",
+      "  msg.payload = msg.payload[0] + msg.payload[1];",
+      "  return msg;",
+      "}",
+      "return null;",
+    ].join("\n"),
+    outputs: 1,
+    timeout: 0,
+    noerr: 0,
+    initialize: "",
+    finalize: "",
+    libs: [],
+    x: 560,
+    y: 130,
+    wires: [["ft-srv"]],
   });
   add({
     id: "ft-srv-out",
@@ -1680,10 +1729,10 @@ test("nodes", "BC02", "opcua-browse-client subscribe and unsubscribe", (c) => {
     name: "server reply",
     mode: "return",
     links: [],
-    x: 600,
-    y: 90,
+    x: 780,
+    y: 60,
   });
-  tabs.server._y = 160;
+  tabs.server._y = 200;
 }
 
 function srvTest(id, name, prepCode, chkCode) {
@@ -1927,6 +1976,84 @@ test("server", "SV10", "deleteNode removes the variable for clients", (c) => {
   c.chain("toRead", "cli", "chk");
   c.ret("chk");
 });
+
+test(
+  "server",
+  "SV12",
+  "a client write reaches the flow on the server's second output",
+  (c) => {
+    c.fn(
+      "prep",
+      [
+        "const sv = global.get('ft_sv');",
+        "sv.level = sv.obj + '.Level';",
+        "global.set('ft_srv_writes', []);",
+        "return { command: 'addVariable', variableName: 'Level', parentNodeId: sv.obj, nodeId: sv.level, datatype: 'Double', initialValue: 0 };",
+      ].join("\n"),
+    );
+    c.fn(
+      "toWrite",
+      ERR_GUARD +
+        "return carry({ topic: global.get('ft_sv').level, operation: 'write', payload: 77.25, datatype: 'Double' });",
+    );
+    client(c, "wr", "ft-ep-embed", "write");
+    c.delay("wait", 300);
+    c.fn(
+      "chk",
+      ERR_GUARD +
+        [
+          "good('write', msg.statusCode);",
+          "const level = global.get('ft_sv').level;",
+          "const w = (global.get('ft_srv_writes') || []).find((e) => e.nodeId === level);",
+          "check(!!w, 'no write event for ' + level);",
+          "near('payload', w.payload, 77.25);",
+          "eq('dataType', w.dataType, 'Double');",
+          "eq('user', w.user, 'anonymous');",
+          "return finish();",
+        ].join("\n"),
+    );
+    c.server("srv", "prep", "toWrite");
+    c.chain("toWrite", "wr", "wait", "chk");
+    c.ret("chk");
+  },
+);
+
+test(
+  "server",
+  "SV13",
+  "a method call answered by the flow (msg.handler flow)",
+  (c) => {
+    c.fn(
+      "prep",
+      [
+        "const sv = global.get('ft_sv');",
+        "sv.add = sv.obj + '.Add';",
+        "return { command: 'addMethod', methodName: 'Add', parentNodeId: sv.obj, nodeId: sv.add, handler: 'flow',",
+        "  inputArguments: [{ name: 'a', dataType: 'Double' }, { name: 'b', dataType: 'Double' }],",
+        "  outputArguments: [{ name: 'sum', dataType: 'Double' }] };",
+      ].join("\n"),
+    );
+    c.fn(
+      "toCall",
+      ERR_GUARD +
+        [
+          "const sv = global.get('ft_sv');",
+          "eq('handler', msg.handler, 'flow');",
+          "return carry({ operation: 'method', objectNodeId: sv.obj, methodNodeId: sv.add,",
+          "  inputArguments: [{ dataType: 'Double', value: 2 }, { dataType: 'Double', value: 3.5 }] });",
+        ].join("\n"),
+    );
+    client(c, "cli", "ft-ep-embed", "method");
+    c.fn(
+      "chk",
+      ERR_GUARD +
+        "good('statusCode', msg.statusCode);\nnear('sum from the flow', msg.payload && msg.payload[0], 5.5);\nreturn finish();",
+    );
+    c.server("srv", "prep", "toCall");
+    c.chain("toCall", "cli", "chk");
+    c.ret("chk");
+  },
+);
 
 srvTest(
   "SV11",

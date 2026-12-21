@@ -11,6 +11,7 @@ const {
   coerceLocalizedText,
   resolveNodeId,
   NodeClass,
+  VariantArrayType,
 } = require("node-opcua");
 const { buildVariant, resolveDataType } = require("../lib/opcua-variant");
 const { withPkiLock } = require("../lib/pki-lock");
@@ -23,6 +24,11 @@ const {
   certificateApplicationUri,
 } = require("../lib/opcua-pki");
 const { registerPkiRoutes } = require("../lib/pki-routes");
+const {
+  watchWrites,
+  FlowMethodCalls,
+  DEFAULT_METHOD_TIMEOUT_MS,
+} = require("../lib/server-flow-bridge");
 const {
   hashPassword,
   parseUsers,
@@ -140,6 +146,15 @@ module.exports = function (RED) {
         certificateApplicationUri(ownCertificateFile(pkiFolder, "server"))) ||
       `urn:Node-RED:${serverName}`;
 
+    // Writes and method calls of clients go out on the second output
+    // (lib/server-flow-bridge.js); command results stay on the first.
+    const clientActivity = (msg) => node.send([null, msg]);
+    const methodCalls = new FlowMethodCalls({
+      send: clientActivity,
+      warn: (text) => node.warn(text),
+      timeoutMs: toPositiveInt(config.methodTimeout, DEFAULT_METHOD_TIMEOUT_MS),
+    });
+
     let server = null;
     let namespace = null;
     let addressSpace = null;
@@ -198,6 +213,7 @@ module.exports = function (RED) {
         if (rolePermissions) {
           namespace.setDefaultRolePermissions(rolePermissions);
         }
+        watchWrites(server.engine, namespace.index, clientActivity);
 
         await server.start();
 
@@ -262,7 +278,12 @@ module.exports = function (RED) {
               namespace,
               addressSpace,
               allowMsgFunc,
+              methodCalls,
             );
+            break;
+
+          case "methodResult":
+            result = { payload: msg.payload, ...methodCalls.answer(msg) };
             break;
 
           case "addObject":
@@ -309,6 +330,9 @@ module.exports = function (RED) {
     // Cleanup on close
     node.on("close", async function (removed, done) {
       closing = true;
+      // Clients waiting for the flow get BadShutdown now, not after the
+      // method timeout.
+      methodCalls.close();
       // Let a start that is still running finish (or fail) first so we
       // always shut down a fully constructed server.
       if (startPromise) {
@@ -373,10 +397,23 @@ module.exports = function (RED) {
 
     // An unknown name used to become a Double without a word.
     const dataType = resolveDataType(datatype) ?? DataType.Double;
-    const variant =
+    // An array (ValueRank 1, any length): msg.arrayType "Array", or an
+    // array as initial value. Not for the JSON forms of one ByteString or
+    // Int64, which buildVariant keeps scalar.
+    const arrayType = msg.arrayType ?? msg.payload?.arrayType;
+    let variant =
       initialValue !== undefined
-        ? buildVariant(initialValue, dataType)
+        ? buildVariant(initialValue, dataType, arrayType)
+        : null;
+    const isArray =
+      arrayType === "Array" ||
+      arrayType === true ||
+      (variant !== null && variant.arrayType === VariantArrayType.Array);
+    if (variant === null) {
+      variant = isArray
+        ? buildVariant([], dataType, "Array")
         : new Variant({ dataType, value: getDefaultValue(dataType) });
+    }
 
     // The standard "Objects" folder only accepts Organizes references
     // (per OPC UA spec). For user-created folders/objects we use HasComponent.
@@ -389,6 +426,7 @@ module.exports = function (RED) {
       browseName: variableName,
       nodeId: msg.nodeId || undefined,
       dataType: dataType,
+      ...(isArray ? { valueRank: 1, arrayDimensions: [0] } : {}),
       value: variant,
     });
 
@@ -397,6 +435,7 @@ module.exports = function (RED) {
       nodeId: variable.nodeId.toString(),
       variableName: variableName,
       value: initialValue,
+      ...(isArray ? { arrayType: "Array" } : {}),
     };
   }
 
@@ -488,7 +527,13 @@ module.exports = function (RED) {
     };
   }
 
-  async function handleAddMethod(msg, namespace, addressSpace, allowMsgFunc) {
+  async function handleAddMethod(
+    msg,
+    namespace,
+    addressSpace,
+    allowMsgFunc,
+    methodCalls,
+  ) {
     const methodName = msg.methodName || msg.payload?.methodName;
     const parentNodeId = msg.parentNodeId || msg.payload?.parentNodeId;
 
@@ -554,6 +599,15 @@ module.exports = function (RED) {
     });
 
     const funcBody = msg.func || msg.payload?.func;
+    const handledBy = msg.handler || msg.payload?.handler;
+    if (handledBy !== undefined && handledBy !== "flow") {
+      throw new Error(
+        `Unknown msg.handler ${JSON.stringify(handledBy)}: "flow" lets the flow answer the calls`,
+      );
+    }
+    if (handledBy === "flow" && funcBody) {
+      throw new Error('msg.handler "flow" and msg.func exclude each other');
+    }
     if (funcBody && !allowMsgFunc) {
       throw new Error(
         "msg.func is disabled on this server node. It is evaluated as JavaScript " +
@@ -600,13 +654,27 @@ module.exports = function (RED) {
       });
     }
     // bindMethod callbackifies 2-arg async handlers; addMethod itself
-    // ignores an onCall option, so binding must happen explicitly.
-    method.bindMethod(handler);
+    // ignores an onCall option, so binding must happen explicitly. Every
+    // call is reported on the second output; with msg.handler "flow" the
+    // flow answers it (command "methodResult").
+    method.bindMethod(
+      methodCalls.handler(
+        {
+          nodeId: method.nodeId.toString(),
+          methodName,
+          inputArguments,
+          outputArguments,
+        },
+        handledBy === "flow",
+        handler,
+      ),
+    );
 
     return {
       payload: method.nodeId.toString(),
       nodeId: method.nodeId.toString(),
       methodName: methodName,
+      handler: handledBy === "flow" ? "flow" : funcBody ? "func" : "default",
     };
   }
 

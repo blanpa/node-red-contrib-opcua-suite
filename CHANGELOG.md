@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Embedded server: client writes and method calls reach the flow.** The
+  server node has a second output. It reports every write a client makes to
+  a node of the flow's namespace once the server accepted it (`msg.topic`
+  `"write"`, with value, data type, user and client) and every method call
+  (`"call"`). A method added with `msg.handler = "flow"` is answered by the
+  flow: the call message carries `msg.callId` and `msg.command =
+  "methodResult"`; the flow puts the output values in `msg.payload` (or a
+  status in `msg.statusCode`) and sends it back. No answer within *Method
+  answer* (default 10 s): `BadTimeout`. Before, a client's write changed the
+  value without the flow noticing, and a method could only answer with
+  default values or `msg.func`.
+- **Embedded server: arrays.** `addVariable` creates an array variable
+  (ValueRank 1) with `msg.arrayType = "Array"` or an array as initial value;
+  clients can write index ranges. Before, an array value failed.
+
 ## 0.4.0 (2026-12-21)
 
 Control from the flow: switch the OPC UA connection on and off, ask for its
