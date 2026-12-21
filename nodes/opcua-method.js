@@ -34,6 +34,10 @@ module.exports = function (RED) {
         case "reconnecting":
           node.status({ fill: "yellow", shape: "ring", text: "connecting..." });
           break;
+        case "switched_off":
+          // An opcua-client node sent msg.operation "disconnect".
+          node.status({ fill: "grey", shape: "ring", text: "switched off" });
+          break;
         case "error":
           // The connection error was previously received and dropped,
           // leaving a red dot with no explanation anywhere.
@@ -46,6 +50,8 @@ module.exports = function (RED) {
 
     if (clientManager.isConnected) {
       node.status({ fill: "green", shape: "dot", text: "connected" });
+    } else if (clientManager.switchedOff) {
+      node.status({ fill: "grey", shape: "ring", text: "switched off" });
     } else {
       node.status({ fill: "yellow", shape: "ring", text: "ready" });
     }

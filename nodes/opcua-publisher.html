@@ -377,6 +377,15 @@
     DataSetWriter. <b>Missing fields are omitted</b>, never fabricated. One inbound msg
     &rarr; one outbound NetworkMessage.</p>
 
+    <h3>Enable / disable</h3>
+    <p>A message with <code>msg.operation = "disable"</code> stops every
+    NetworkMessage, KeepAlives included, and the status turns grey
+    (<i>disabled</i>); <code>msg.operation = "enable"</code> starts again, with
+    a keyframe of all values first (Enable / Disable of OPC 10000-14). Values
+    that arrive meanwhile are kept in cyclic mode and dropped in acyclic mode.
+    Other <code>msg.operation</code> values are data as usual. After a deploy
+    the publisher is enabled.</p>
+
     <h3>Publish mode</h3>
     <ul>
         <li><b>Acyclic</b> (default): one NetworkMessage per inbound msg.</li>
@@ -393,5 +402,5 @@
 
     <h3>Status</h3>
     <p>Idle (blue dot) &rarr; connected (green dot) &rarr; publishing (green ring);
-    disconnected (yellow ring); error (red ring).</p>
+    disconnected (yellow ring); disabled (grey ring); error (red ring).</p>
 </script>

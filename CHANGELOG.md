@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Switch the connection from the flow.** `msg.operation` `connect`,
+  `disconnect` and `reconnect` on the client node switch the endpoint's
+  shared connection on, off, or open a new session. Switched off, it stays
+  closed for every node on the endpoint — no background reconnect, no
+  operation reconnects it — until `connect`, `reconnect` or a new deploy of
+  the endpoint; operations fail at once with `msg.error.code =
+  "SWITCHED_OFF"` and the nodes show a grey *switched off* status.
+  Subscriptions resume after `connect` without a new `subscribe` message.
+  A pooled endpoint switches all its connections.
+- **Connection status from the flow.** `msg.operation = "status"` reports the
+  connection without connecting: state, session, connected since,
+  reconnects, last error, the server's ServerState and time, and the load
+  of the overload guard — for dashboards and watchdogs.
+- **Enable and disable PubSub from the flow.** Publisher and subscriber take
+  `msg.operation` `disable` and `enable` (Enable / Disable of OPC 10000-14):
+  disabled, the publisher sends nothing, KeepAlives included, and the
+  subscriber drops what it receives; both show a grey *disabled* status.
+  After enabling, the publisher starts with a keyframe of all values. The
+  subscriber got an input for this.
+
 ## 0.3.0 (2026-12-20)
 
 A security and coverage release. The client verifies server certificates, the

@@ -25,6 +25,10 @@
         ["unregisternodes", "Unregister nodes"],
         ["getendpoints", "Get endpoints"],
         ["findservers", "Find servers"],
+        ["connect", "Connect"],
+        ["disconnect", "Disconnect"],
+        ["reconnect", "Reconnect"],
+        ["status", "Connection status"],
     ];
 
     RED.nodes.registerType("opcua-client", {
@@ -295,6 +299,56 @@
 
     <h4>Browse / Method</h4>
     <p>See the example flows.</p>
+
+    <h4>Connect / Disconnect / Reconnect</h4>
+    <p>
+        Switch the endpoint's connection from the flow, e.g. with an inject
+        node or a dashboard button. All nodes on the endpoint share it, so
+        they all follow.
+    </p>
+    <dl class="message-properties">
+        <dt>disconnect</dt>
+        <dd>
+            Closes the connection. It stays closed, without background
+            reconnect, until <code>connect</code> or <code>reconnect</code>
+            or a new deploy of the endpoint. Operations meanwhile fail at
+            once with <code>msg.error.code = "SWITCHED_OFF"</code>; the
+            nodes show a grey <i>switched off</i> status.
+            Output: <code>msg.payload = "disconnected"</code>.
+        </dd>
+        <dt>connect</dt>
+        <dd>
+            Switches the connection on and connects. Subscriptions resume
+            without a new <code>subscribe</code> message. If the server is
+            not reachable within the operation timeout the message gets an
+            error and the node keeps trying in the background.
+            Output: <code>msg.payload = "connected"</code>.
+        </dd>
+        <dt>reconnect</dt>
+        <dd>
+            Closes the connection and opens a new session, also when it was
+            switched off, e.g. after the server was reconfigured.
+            Output: <code>msg.payload = "connected"</code>.
+        </dd>
+        <dt>status</dt>
+        <dd>
+            Reports the connection without connecting, e.g. for a dashboard
+            or a watchdog. <code>msg.payload</code>:
+            <code>state</code> (<code>"connected"</code>,
+            <code>"connecting"</code>, <code>"disconnected"</code> or
+            <code>"switched off"</code>), <code>endpointUrl</code>,
+            <code>securityMode</code>, <code>securityPolicy</code>,
+            <code>sessionId</code>, <code>connectedAt</code>,
+            <code>reconnects</code> (sessions replaced since deploy),
+            <code>lastError</code> (<code>{message, time}</code>),
+            <code>server</code> (<code>{state, currentTime}</code> read from
+            the server, e.g. <code>"Running"</code>; <code>null</code> when
+            not connected or no answer) and <code>requests</code>
+            (<code>inFlight</code>, <code>waiting</code>, <code>limit</code>,
+            <code>latencyMs</code> of the overload guard). A pooled endpoint
+            adds <code>pool</code> (<code>{size, connected}</code>).
+        </dd>
+    </dl>
 
     <h3>Connection recovery</h3>
     <p>

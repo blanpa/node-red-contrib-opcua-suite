@@ -212,7 +212,8 @@ pubsub-late-join, pubsub-redeploy, and the functional suite.
 | ConfigurationVersion check | yes | a mismatch is an error |
 | DataSetReader filter (PublisherId, WriterGroupId, DataSetWriterId) | yes | |
 | MessageReceiveTimeout | yes | optional per subscriber: red status "no data" and a warning, cleared by the next message |
-| DataSetReader state machine (PubSubState object) | no | |
+| Enable / Disable of writers and readers | yes | `msg.operation` `enable` / `disable` on publisher and subscriber; disabled shows grey, the publisher sends a keyframe first when enabled |
+| PubSubState as an object in an address space (Paused, PreOperational, Error states) | no | |
 | Discovery messages (DataSetMetaData announcements) | no | |
 | Message security (sign, encrypt), Security Key Service | no | the UADP security header is never set |
 | PubSub configuration model (PublishSubscribe object, configuration file) | no | configured in the node dialogs |

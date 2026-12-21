@@ -42,6 +42,20 @@ function overloadCode(error) {
   return null;
 }
 
+// msg.operation values that work on the endpoint's shared connection itself
+// rather than through it: they run without connecting first.
+const CONNECTION_OPERATIONS = new Set([
+  "connect",
+  "disconnect",
+  "reconnect",
+  "status",
+]);
+const SWITCHED_OFF_STATUS = {
+  fill: "grey",
+  shape: "ring",
+  text: "switched off",
+};
+
 // DataChangeFilter of a subscribe message (OPC 10000-4, 7.22.2):
 // msg.deadband with msg.deadbandType "absolute" (default) or "percent" (of
 // the variable's EURange), and msg.trigger "status", "statusvalue" (default)
@@ -260,6 +274,9 @@ module.exports = function (RED) {
         case "reconnecting":
           node.status({ fill: "yellow", shape: "ring", text: "connecting..." });
           break;
+        case "switched_off":
+          node.status(SWITCHED_OFF_STATUS);
+          break;
         case "error":
           if (verboseLog)
             node.error(`OPC UA error: ${error ? error.message : "unknown"}`);
@@ -272,6 +289,8 @@ module.exports = function (RED) {
     // If already connected (another client node connected first), update status
     if (clientManager.isConnected) {
       node.status({ fill: "green", shape: "dot", text: "connected" });
+    } else if (clientManager.switchedOff) {
+      node.status(SWITCHED_OFF_STATUS);
     } else if (config.autoConnect !== false) {
       // Connect proactively on deploy so the status reflects the real
       // connection state immediately, instead of staying "not connected"
@@ -412,6 +431,39 @@ module.exports = function (RED) {
       }
     }
 
+    function connectionStatus() {
+      if (clientManager.switchedOff) return SWITCHED_OFF_STATUS;
+      return clientManager.isConnected
+        ? { fill: "green", shape: "dot", text: "connected" }
+        : { fill: "red", shape: "ring", text: "disconnected" };
+    }
+
+    // msg.operation "status" reports the connection (OpcUaClientManager
+    // .status()). "connect" / "disconnect" / "reconnect": switch the
+    // endpoint's connection on, off, or close and reopen it. The connection
+    // is shared by every node on the endpoint, so they all follow; switched
+    // off, it stays down until "connect" or "reconnect" (see
+    // OpcUaClientManager.switchOff()). A connect that takes longer than the
+    // message's time goes on in the background.
+    async function controlConnection(operation) {
+      if (operation === "status") {
+        return { payload: await clientManager.status() };
+      }
+      if (operation === "disconnect") {
+        await clientManager.switchOff();
+        return { payload: "disconnected" };
+      }
+      await withDeadline(messageTimeout, () =>
+        untilDeadline(
+          operation === "connect"
+            ? clientManager.switchOn()
+            : clientManager.restart(),
+          "connection to the server",
+        ),
+      );
+      return { payload: "connected" };
+    }
+
     // Every message gets its value or an error within the endpoint's
     // operation timeout: waits for a connection, reconnects and retries
     // all count against it.
@@ -459,58 +511,60 @@ module.exports = function (RED) {
         // back off, and try again. Non-connection errors propagate at once,
         // and so does any error once the message's time is up: an operation
         // that timed out is not sent again.
-        const result = await withDeadline(messageTimeout, async () => {
-          let attempt = 0;
-          for (;;) {
-            try {
-              await ensureConnected();
-              return await executeOperation(msg, operation, send);
-            } catch (error) {
-              if (
-                !isConnLost(error) ||
-                attempt >= maxOperationRetries ||
-                timeLeft() <= 0
-              ) {
-                throw error;
-              }
-              attempt++;
-              if (verboseLog) {
-                node.warn(
-                  `Connection lost (${error.message}) – reconnect attempt ` +
-                    `${attempt}/${maxOperationRetries}...`,
-                );
-              }
-              node.status({
-                fill: "yellow",
-                shape: "ring",
-                text: "reconnecting...",
-              });
-              try {
-                await untilDeadline(
-                  clientManager.reconnect({
-                    reason: "session-lost",
-                    maxAttempts: retryAttempts,
-                  }),
-                  "connection to the server",
-                );
-              } catch (reconnectErr) {
-                // Reconnect itself failed; if no retries remain surface it,
-                // otherwise the loop's next ensureConnected() will try again.
-                if (attempt >= maxOperationRetries || timeLeft() <= 0) {
-                  throw reconnectErr;
+        const result = CONNECTION_OPERATIONS.has(operation)
+          ? await controlConnection(operation)
+          : await withDeadline(messageTimeout, async () => {
+              let attempt = 0;
+              for (;;) {
+                try {
+                  await ensureConnected();
+                  return await executeOperation(msg, operation, send);
+                } catch (error) {
+                  if (
+                    !isConnLost(error) ||
+                    attempt >= maxOperationRetries ||
+                    timeLeft() <= 0
+                  ) {
+                    throw error;
+                  }
+                  attempt++;
+                  if (verboseLog) {
+                    node.warn(
+                      `Connection lost (${error.message}) – reconnect attempt ` +
+                        `${attempt}/${maxOperationRetries}...`,
+                    );
+                  }
+                  node.status({
+                    fill: "yellow",
+                    shape: "ring",
+                    text: "reconnecting...",
+                  });
+                  try {
+                    await untilDeadline(
+                      clientManager.reconnect({
+                        reason: "session-lost",
+                        maxAttempts: retryAttempts,
+                      }),
+                      "connection to the server",
+                    );
+                  } catch (reconnectErr) {
+                    // Reconnect itself failed; if no retries remain surface it,
+                    // otherwise the loop's next ensureConnected() will try again.
+                    if (attempt >= maxOperationRetries || timeLeft() <= 0) {
+                      throw reconnectErr;
+                    }
+                  }
+                  // Exponential backoff (capped) so we don't hammer a flapping link.
+                  const backoff = Math.min(
+                    retryBackoffMs * 2 ** (attempt - 1),
+                    2000,
+                  );
+                  await new Promise((r) =>
+                    setTimeout(r, Math.max(0, Math.min(backoff, timeLeft()))),
+                  );
                 }
               }
-              // Exponential backoff (capped) so we don't hammer a flapping link.
-              const backoff = Math.min(
-                retryBackoffMs * 2 ** (attempt - 1),
-                2000,
-              );
-              await new Promise((r) =>
-                setTimeout(r, Math.max(0, Math.min(backoff, timeLeft()))),
-              );
-            }
-          }
-        });
+            });
 
         if (result === undefined) {
           done();
@@ -518,12 +572,16 @@ module.exports = function (RED) {
         }
 
         Object.assign(msg, result);
-        node.status({ fill: "green", shape: "dot", text: "connected" });
+        node.status(connectionStatus());
         send(msg);
         done();
       } catch (error) {
         const overload = overloadCode(error);
-        if (overload) {
+        const switchedOff = error && error.code === "SWITCHED_OFF";
+        if (switchedOff) {
+          // Not a fault: the flow switched the connection off.
+          node.status(SWITCHED_OFF_STATUS);
+        } else if (overload) {
           // The connection is fine, the server has too much to do: the
           // request was not sent or not answered in time. done(error) below
           // still logs it and reaches a catch node.
@@ -534,7 +592,8 @@ module.exports = function (RED) {
         }
         if (error.result) Object.assign(msg, error.result);
         msg.error = createError(error.message, error);
-        if (overload) msg.error.code = overload;
+        const code = overload || (switchedOff ? "SWITCHED_OFF" : null);
+        if (code) msg.error.code = code;
         send(msg);
         done(error);
       }

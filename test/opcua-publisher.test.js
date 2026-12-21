@@ -613,6 +613,108 @@ describe("opcua-publisher node (review fixes)", function () {
 
 // ─── Task 2: editor HTML ───
 
+describe("opcua-publisher node (enable / disable)", function () {
+  let clock;
+  beforeEach(function () {
+    clock = sinon.useFakeTimers();
+  });
+  afterEach(function () {
+    clock.restore();
+  });
+
+  function publisher(extra) {
+    const conn = makeConn();
+    const RED = createRED({ conn1: conn });
+    const ctor = loadPublisher(RED);
+    const node = {};
+    ctor.call(node, validConfig(extra));
+    conn.registerStatusCallback.firstCall.args[0]("connected");
+    const input = (msg) => {
+      const send = sinon.stub();
+      const done = sinon.stub();
+      node._events["input"][0](msg, send, done);
+      return { send, done };
+    };
+    return { node, conn, input, sent: conn._fakeTransport.send };
+  }
+
+  it("acyclic: sends nothing while disabled and passes the control message on", function () {
+    const { node, input, sent } = publisher();
+    const control = input({ operation: "disable" });
+    expect(control.send.calledOnce).to.equal(true);
+    expect(control.done.calledOnce).to.equal(true);
+    expect(node.status.lastCall.args[0]).to.deep.include({
+      fill: "grey",
+      text: "disabled",
+    });
+
+    input({ payload: { temp: 1 } });
+    expect(sent.called).to.equal(false);
+
+    input({ operation: "enable" });
+    input({ payload: { temp: 2 } });
+    expect(sent.calledOnce).to.equal(true);
+    node._events["close"][0](false, sinon.stub());
+  });
+
+  it("cyclic: no KeepAlive and no sequence number while disabled; a keyframe after enable", function () {
+    const { node, input, sent } = publisher({
+      publishMode: "cyclic",
+      publishingInterval: 100,
+    });
+    const emitted = [];
+    const build = node._buildNetworkMessage;
+    node._buildNetworkMessage = (v) => {
+      const nm = build(v);
+      emitted.push(nm);
+      return nm;
+    };
+    const keepAlive = node._buildKeepAlive;
+    node._buildKeepAlive = () => {
+      const nm = keepAlive();
+      emitted.push(nm);
+      return nm;
+    };
+    input({ payload: { temp: 1 } });
+    clock.tick(300); // keyframe + 2 KeepAlives
+    expect(sent.callCount).to.equal(3);
+    const seq = emitted[emitted.length - 1].groupHeader.sequenceNumber;
+
+    input({ operation: "disable" });
+    input({ payload: { temp: 1 } }); // equal value, kept
+    clock.tick(1000);
+    expect(sent.callCount).to.equal(3);
+    expect(emitted.length).to.equal(3);
+
+    input({ operation: "enable" });
+    expect(node.status.lastCall.args[0]).to.deep.include({ fill: "green" });
+    clock.tick(100);
+    expect(sent.callCount).to.equal(4);
+    const first = emitted[emitted.length - 1];
+    expect(first.payload[0].messageType).to.equal("keyframe");
+    expect(first.payload[0].fields.temp.value).to.equal(1);
+    expect(first.groupHeader.sequenceNumber).to.equal(seq + 1);
+    node._events["close"][0](false, sinon.stub());
+  });
+
+  it("keeps the grey status through connection events while disabled", function () {
+    const { node, conn, input } = publisher();
+    input({ operation: "disable" });
+    const statusCb = conn.registerStatusCallback.firstCall.args[0];
+    statusCb("disconnected");
+    statusCb("connected");
+    expect(node.status.lastCall.args[0]).to.deep.include({ text: "disabled" });
+    node._events["close"][0](false, sinon.stub());
+  });
+
+  it("treats any other msg.operation as data", function () {
+    const { node, input, sent } = publisher();
+    input({ operation: "read", payload: { temp: 3 } });
+    expect(sent.calledOnce).to.equal(true);
+    node._events["close"][0](false, sinon.stub());
+  });
+});
+
 describe("opcua-publisher.html (Task 2 - editor)", function () {
   const HTML_PATH = path.resolve(
     __dirname,

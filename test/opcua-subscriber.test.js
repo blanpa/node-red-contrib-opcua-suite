@@ -183,6 +183,58 @@ describe("opcua-subscriber node (Task 1)", function () {
     expect(transport.listenerCount("message")).to.equal(0);
   });
 
+  describe("enable / disable", function () {
+    function setup() {
+      const transport = createFakeTransport();
+      const conn = createStubConnection("udp", transport);
+      const RED = createRED({ conn1: conn });
+      const ctor = loadSubscriber(RED);
+      const node = {};
+      node.send = sinon.stub();
+      ctor.call(node, { id: "s1", connection: "conn1", writerGroupId: 1 });
+      const input = (msg) => {
+        const done = sinon.stub();
+        node._events.input[0](msg, sinon.stub(), done);
+        return done;
+      };
+      return { node, conn, transport, input };
+    }
+
+    it("drops received messages while disabled, with a grey status", function () {
+      const { node, conn, transport, input } = setup();
+      expect(input({ operation: "disable" }).calledOnceWithExactly()).to.equal(
+        true,
+      );
+      expect(node.status.lastCall.args[0]).to.deep.include({
+        fill: "grey",
+        text: "disabled",
+      });
+      transport.emit("message", uadpBuffer(sampleNM()), {});
+      expect(node.send.called).to.equal(false);
+
+      // Connection events do not override the grey status.
+      conn.registerStatusCallback.firstCall.args[0]("connected");
+      expect(node.status.lastCall.args[0]).to.deep.include({
+        text: "disabled",
+      });
+
+      input({ operation: "enable" });
+      expect(node.status.lastCall.args[0]).to.deep.include({
+        fill: "green",
+        text: "subscribed",
+      });
+      transport.emit("message", uadpBuffer(sampleNM()), {});
+      expect(node.send.calledOnce).to.equal(true);
+    });
+
+    it("refuses other input messages", function () {
+      const { input } = setup();
+      const done = input({ payload: 1 });
+      expect(done.firstCall.args[0]).to.be.instanceOf(Error);
+      expect(done.firstCall.args[0].message).to.match(/"enable" or "disable"/);
+    });
+  });
+
   describe("receive timeout (MessageReceiveTimeout)", function () {
     let clock;
     beforeEach(function () {
@@ -247,6 +299,19 @@ describe("opcua-subscriber node (Task 1)", function () {
       clock.tick(600);
       transport.emit("message", uadpBuffer(sampleNM()), {}); // group 1
       clock.tick(400);
+      expect(node.status.calledWithMatch(noData)).to.equal(true);
+    });
+
+    it("is paused while the subscriber is disabled", function () {
+      const { node } = subscriber({ messageReceiveTimeout: 1000 });
+      clock.tick(500);
+      node._events.input[0]({ operation: "disable" }, sinon.stub(), () => {});
+      clock.tick(5000);
+      expect(node.warn.called).to.equal(false);
+      node._events.input[0]({ operation: "enable" }, sinon.stub(), () => {});
+      clock.tick(999);
+      expect(node.warn.called).to.equal(false);
+      clock.tick(1);
       expect(node.status.calledWithMatch(noData)).to.equal(true);
     });
 
@@ -478,9 +543,9 @@ describe("opcua-subscriber editor + registration (Task 2)", function () {
     expect(h).to.contain("dataSetWriterId");
   });
 
-  it("HTML has inputs: 0 and outputs: 1 (receive-only worker node)", function () {
+  it("HTML has inputs: 1 (enable / disable) and outputs: 1", function () {
     const h = html();
-    expect(h).to.contain("inputs: 0");
+    expect(h).to.contain("inputs: 1");
     expect(h).to.contain("outputs: 1");
   });
 

@@ -158,11 +158,24 @@ module.exports = function (RED) {
     node._connected = false;
     node._pendingSend = null;
 
+    // Enable / Disable of the PubSub state machine (OPC 10000-14, 9.1.10):
+    // msg.operation "disable" stops every NetworkMessage, KeepAlives
+    // included, until "enable". Starts enabled on every deploy.
+    node._enabled = true;
+    const DISABLED_STATUS = { fill: "grey", shape: "ring", text: "disabled" };
+
     node._setPublishing = function () {
       node.status({ fill: "green", shape: "ring", text: "publishing" });
     };
 
     node._statusCb = function (status, err) {
+      if (status === "connected") node._connected = true;
+      if (status === "disconnected" || status === "reconnecting") {
+        node._connected = false;
+      }
+      // Disabled, the grey status stays; the connection state is still
+      // tracked for when the publisher is enabled again.
+      if (!node._enabled) return;
       switch (status) {
         case "connected":
           node._connected = true;
@@ -291,6 +304,7 @@ module.exports = function (RED) {
       };
 
       node._emit = function (nm) {
+        if (!node._enabled) return;
         // HI-05: hold sends until the transport reports 'connected'. Queue only the
         // most-recent NetworkMessage (older pending frames are superseded) so a burst of
         // pre-connect injects collapses to the latest, then flushes on 'connected'.
@@ -308,6 +322,8 @@ module.exports = function (RED) {
       // ─── Cyclic interval: one setInterval per WriterGroup (D4-06, PUB-02) ───
       if (node.publishMode === "cyclic") {
         node._interval = setInterval(function () {
+          // Disabled: no frame, and no sequence number used up.
+          if (!node._enabled) return;
           try {
             let nm;
             // HI-03: deep-compare the accumulated latest values against the last PUBLISHED
@@ -333,11 +349,40 @@ module.exports = function (RED) {
         }, node.writerGroup.publishingInterval);
       }
 
+      node._setEnabled = function (enabled) {
+        if (node._enabled === enabled) return;
+        node._enabled = enabled;
+        if (!enabled) {
+          node._pendingSend = null;
+          node.status(DISABLED_STATUS);
+          return;
+        }
+        // The first message after enabling is a keyframe with every value:
+        // a subscriber may have missed changes meanwhile.
+        node._publishedSnapshot = null;
+        node.status(
+          node._connected
+            ? { fill: "green", shape: "dot", text: "connected" }
+            : { fill: "yellow", shape: "ring", text: "disconnected" },
+        );
+      };
+
       // ─── 9. Input handler (D4-05, PUB-03) ───
       node.on("input", function (msg, send, done) {
         send = send || function () {};
         done = done || function () {};
         try {
+          // Only these two are control messages; any other msg.operation
+          // (e.g. "read" from an opcua-client upstream) is data.
+          if (
+            msg &&
+            (msg.operation === "enable" || msg.operation === "disable")
+          ) {
+            node._setEnabled(msg.operation === "enable");
+            send(msg);
+            done();
+            return;
+          }
           const sourceValues =
             msg && msg.payload && typeof msg.payload === "object"
               ? msg.payload
@@ -352,9 +397,11 @@ module.exports = function (RED) {
             return;
           }
 
-          // Acyclic: one inbound msg → one outbound NetworkMessage.
-          const nm = node._buildNetworkMessage(sourceValues);
-          node._emit(nm);
+          // Acyclic: one inbound msg → one outbound NetworkMessage; none
+          // while disabled.
+          if (node._enabled) {
+            node._emit(node._buildNetworkMessage(sourceValues));
+          }
           send(msg);
           done();
         } catch (e) {

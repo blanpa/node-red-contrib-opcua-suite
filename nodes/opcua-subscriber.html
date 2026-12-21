@@ -35,7 +35,7 @@
                     },
                 },
             },
-            inputs: 0,
+            inputs: 1,
             outputs: 1,
             icon: "opcua.svg",
             paletteLabel: "OPC UA Subscriber",
@@ -169,6 +169,13 @@
         red ("no data for … ms") and logs one warning; the next message turns it
         back. A Status node can react to the change. Empty: off.</dd>
     </dl>
+
+    <h3>Input</h3>
+    <p>Only to switch the subscriber (Enable / Disable of OPC 10000-14):
+    <code>msg.operation = "disable"</code> drops every received message, with
+    a grey <i>disabled</i> status and no receive timeout, until
+    <code>msg.operation = "enable"</code>. Other input messages are an error.
+    After a deploy the subscriber is enabled.</p>
 
     <h3>Output</h3>
     <p>Per matched DataSetMessage:</p>

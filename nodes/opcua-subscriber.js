@@ -101,7 +101,7 @@ module.exports = function (RED) {
     let receiveTimer = null;
     let timedOut = false;
     function armReceiveTimer() {
-      if (!receiveTimeout) return;
+      if (!receiveTimeout || !enabled) return;
       clearTimeout(receiveTimer);
       receiveTimer = setTimeout(onReceiveTimeout, receiveTimeout);
     }
@@ -132,7 +132,13 @@ module.exports = function (RED) {
 
     // ─── 6. Status callback (D4-10, STAT-01) ───
     let isSubscribed = false;
+    // Enable / Disable of the PubSub state machine (OPC 10000-14, 9.1.10):
+    // msg.operation "disable" drops every received message, without receive
+    // timeout, until "enable". Starts enabled on every deploy.
+    let enabled = true;
+    const DISABLED_STATUS = { fill: "grey", shape: "ring", text: "disabled" };
     const statusCallback = function (event) {
+      if (!enabled) return; // the grey status stays
       switch (event) {
         case "connected":
           node.status(
@@ -278,6 +284,7 @@ module.exports = function (RED) {
           })
         : null;
     const onMessage = function (buffer, metadata) {
+      if (!enabled) return;
       try {
         // MQTT-JSON arrives as a Buffer; the JSON decoder takes a STRING.
         const input = encoding === "json" ? buffer.toString() : buffer;
@@ -299,6 +306,36 @@ module.exports = function (RED) {
     isSubscribed = true;
     node.status({ fill: "green", shape: "ring", text: "subscribed" });
     armReceiveTimer();
+
+    // ─── 9b. Input: msg.operation "enable" / "disable" ───
+    node.on("input", function (msg, send, done) {
+      const operation = msg && msg.operation;
+      if (operation !== "enable" && operation !== "disable") {
+        done(
+          new Error(
+            `Unknown msg.operation ${JSON.stringify(operation)}: ` +
+              'the subscriber takes "enable" or "disable"',
+          ),
+        );
+        return;
+      }
+      const enable = operation === "enable";
+      if (enable !== enabled) {
+        enabled = enable;
+        if (enable) {
+          // Data meanwhile was dropped; partial chunks are stale.
+          if (reassembler) reassembler.clear();
+          timedOut = false;
+          node.status({ fill: "green", shape: "ring", text: "subscribed" });
+          armReceiveTimer();
+        } else {
+          clearTimeout(receiveTimer);
+          receiveTimer = null;
+          node.status(DISABLED_STATUS);
+        }
+      }
+      done();
+    });
 
     // ─── 10. Close handler (D4-07 cleanup ordering) ───
     node.on("close", function (removed, done) {

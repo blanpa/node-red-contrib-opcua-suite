@@ -155,6 +155,14 @@ Single node for all OPC UA operations. Set via `msg.operation` or the default op
 | `registernodes` | — | — | Register nodes for fast access |
 | `unregisternodes` | — | — | Release registered nodes |
 | `translatebrowsepath` | — | Browse path | Translate browse path to NodeId |
+| `connect` | — | — | Switch the endpoint's connection on and connect; `msg.payload = "connected"` |
+| `disconnect` | — | — | Close the connection and keep it closed; `msg.payload = "disconnected"` |
+| `reconnect` | — | — | Close the connection and open a new session (also when switched off) |
+| `status` | — | — | Connection state without connecting (see below) |
+
+**Connect / disconnect / reconnect.** All nodes on an endpoint share one connection, so these switch it for all of them. After `disconnect` it stays closed — no background reconnect, no operation reconnects it — until `connect`, `reconnect` or a new deploy of the endpoint. Operations meanwhile fail at once with `msg.error.code = "SWITCHED_OFF"` and the nodes show a grey *switched off* status. After `connect` or `reconnect` subscriptions resume without a new `subscribe` message. Useful for maintenance windows, a dashboard switch, or to restart a session after the server was reconfigured.
+
+**Connection status.** `msg.operation = "status"` never connects and returns in `msg.payload`: `state` (`connected`, `connecting`, `disconnected`, `switched off`), `endpointUrl`, `securityMode`, `securityPolicy`, `sessionId`, `connectedAt`, `reconnects` (sessions replaced since deploy), `lastError` (`{message, time}`), `server` (`{state, currentTime}` read from the server — `"Running"`, `"Suspended"`, `"Shutdown"`, … — or `null` when not connected or the server does not answer) and `requests` (`inFlight`, `waiting`, `limit`, `latencyMs` of the overload guard). A pooled endpoint adds `pool: {size, connected}`.
 
 **Deadband.** `msg.deadband` with `msg.deadbandType = "absolute"` reports a value only when it moved by more than that; `"percent"` is relative to the variable's EURange (an AnalogItem). A server that refuses the filter (no EURange, say) makes the subscribe fail with its status instead of silently reporting every change. The filter is kept when the session is recreated.
 
@@ -381,6 +389,8 @@ Per matched DataSetMessage the subscriber emits one `msg`:
 | `msg.topic` | MQTT only — omitted entirely for UDP |
 
 A matched DataSetMessage whose ConfigurationVersion differs from the optional `expectedConfigVersion` raises a visible `node.error()` and is dropped — it is never silently swallowed.
+
+**Enable / disable.** A publisher or subscriber takes `msg.operation = "disable"` and `"enable"` (Enable / Disable of OPC 10000-14): disabled, the publisher sends nothing, KeepAlives included, and the subscriber drops what it receives, both with a grey *disabled* status; enabled again, the publisher starts with a keyframe of all values. In cyclic mode values that arrive meanwhile are kept, in acyclic mode dropped. After a deploy both are enabled. The subscriber has an input for this; other messages to it are an error.
 
 With a **receive timeout** (`messageReceiveTimeout`, ms, under *Checks*) a subscriber that gets no matching message within that time — a KeepAlive counts — turns its status red ("no data for … ms") and logs one warning; the next message turns it back. A Status node can react to it. Empty means off.
 

@@ -223,6 +223,7 @@ module.exports = function (RED) {
           "reconnecting",
           "session_recreated",
           "reconnected",
+          "switched_off",
           "error",
         ]) {
           mgr.on(event, forward(event));

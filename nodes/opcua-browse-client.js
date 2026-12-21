@@ -776,6 +776,10 @@ module.exports = function (RED) {
         case "reconnecting":
           node.status({ fill: "yellow", shape: "ring", text: "connecting..." });
           break;
+        case "switched_off":
+          // An opcua-client node sent msg.operation "disconnect".
+          node.status({ fill: "grey", shape: "ring", text: "switched off" });
+          break;
         case "error":
           node.error(`OPC UA error: ${error ? error.message : "unknown"}`);
           node.status({ fill: "red", shape: "ring", text: "error" });
@@ -793,6 +797,10 @@ module.exports = function (RED) {
       if (mode === "subscribe" && selectedItems.length > 0) {
         setupSubscriptions();
       }
+    } else if (clientManager.switchedOff) {
+      // Connects and subscribes once msg.operation "connect" switches the
+      // connection on ("connected" above).
+      node.status({ fill: "grey", shape: "ring", text: "switched off" });
     } else if (mode === "subscribe" && selectedItems.length > 0) {
       // Subscribe mode is passive — nothing here ever sends an input message,
       // so without a proactive connect a flow whose only OPC UA node is this

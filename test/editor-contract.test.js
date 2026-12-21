@@ -31,8 +31,16 @@ function styleBlocks(html) {
 }
 
 describe("editor contract", function () {
+  const clientSource = read("nodes/opcua-client.js");
+  // Operations that switch the connection are not case labels.
+  const connectionOps = [
+    ...clientSource
+      .match(/CONNECTION_OPERATIONS = new Set\(\[([^\]]*)\]\)/)[1]
+      .matchAll(/"([a-z]+)"/g),
+  ].map((m) => m[1]);
   const clientOps = [
-    ...read("nodes/opcua-client.js").matchAll(/^\s+case "([a-z]+)":/gm),
+    ...clientSource.matchAll(/^\s+case "([a-z]+)":/gm),
+    ...connectionOps.map((op) => [null, op]),
   ]
     .map((m) => m[1])
     // the status callback uses case labels too
