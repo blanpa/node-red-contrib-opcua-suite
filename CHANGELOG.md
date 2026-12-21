@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 (2026-12-21)
+
+The embedded server tells the flow what clients do: writes and method
+calls, which the flow can answer. Nothing changes for existing flows.
 
 ### Added
 
