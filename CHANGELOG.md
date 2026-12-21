@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-21)
+
+Control from the flow: switch the OPC UA connection on and off, ask for its
+state, and enable or disable PubSub publishers and subscribers. Nothing
+changes for existing flows.
 
 ### Added
 
